@@ -129,10 +129,12 @@ For HTTP deployment controls, see [HTTP Deployment](https://github.com/pkistudio
 
 ## Development
 
-Run local checks with:
+To test the migration from this checkout, run `docker build -t pkistudiomcp:local .` and use `pkistudiomcp:local` in the Docker command above. Builders behind a private CA can pass `--secret id=npm_ca,src=/path/to/ca.pem` to `docker build`. The optional certificate is mounted only during dependency installation.
+
+Use the lockfile for local checks.
 
 ```sh
-npm install
+npm ci
 npm run check
 npm run test
 ```
@@ -163,7 +165,7 @@ This source revision uses the current browser libraries. The published 0.7.2 pac
 
 Certificate parsing stays local. The MCP adapter reads the original extension bytes to build retrieval plans. Only `fetch_certificate_network_resources` sends requests, subject to the existing destination and size limits. OCSP plans without request bytes are skipped.
 
-PKI Studio MCP imports the published PKI Studio family npm packages rather than vendoring their source:
+The server imports these published npm packages.
 
 - `@pkistudio/dereditor`
 - `@pkistudio/x509gadgets`

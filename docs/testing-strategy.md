@@ -46,7 +46,7 @@ npm pack --dry-run
 
 The suite generates key pairs at runtime. `scripts/fixtures/plan-only.pem` is a synthetic public certificate with test URIs. Its private key is discarded. No network service is required.
 
-`scripts/stdio-test.mjs` launches the compiled server through an npm-style symlink on Unix, lists all 28 tools and three prompts, and invokes `parse_asn1`. An optional first argument selects an installed Node.js entry point.
+`scripts/stdio-test.mjs` launches the compiled server through an npm-style symlink on Unix, invokes all 28 tools, and retrieves all three prompts through `scripts/check-client.mjs`. An optional first argument selects an installed Node.js entry point.
 
 ## 4. CI Matrix
 
@@ -77,7 +77,6 @@ The current smoke test does not directly cover:
 - Bearer authentication, CORS, Content-Length checks, request timeout, 404, or health/readiness routes
 - Successful external HTTP retrieval, OCSP POST, redirects, oversized responses, or timeouts
 - Each rejected IPv4/IPv6 range or multiple DNS answers
-- The individual OID encode and decode tools
 - Every input format and output encoding
 - Every supported key algorithm and runtime-specific differences
 - Error contracts for malformed certificates, PFX, and ASN.1 data
