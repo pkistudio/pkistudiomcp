@@ -9,9 +9,10 @@ The current test suite is centered on fast smoke coverage. It verifies that the 
 | Command | Behavior |
 | --- | --- |
 | `npm run build` | Removes `dist`, compiles TypeScript into `dist`, and makes the CLI files executable |
+| `npm run typecheck` | Checks the source and all imported declaration files without writing build output |
 | `npm run check` | Builds and then checks `dist/index.js` syntax with `node --check` |
 | `npm run smoke` | Builds and then runs `scripts/smoke-test.mjs` |
-| `npm run test` | Runs check followed by the smoke test |
+| `npm run test` | Runs check, adapter smoke tests, and a stdio client test |
 | `npm pack --dry-run` | Previews the npm package contents |
 
 Run the following for normal changes:
@@ -32,19 +33,22 @@ npm pack --dry-run
 
 | Area | Behavior currently covered |
 | --- | --- |
+| DerEditor entry points | Core and viewer identity, DOM-free startup and OID names |
 | ASN.1 parsing | Parsing a simple SEQUENCE containing an INTEGER |
 | ASN.1 Builder | Definition parsing, duplicate-field diagnostics, invalid-instance diagnostics, DER generation, and summary |
-| ASN.1 Definition Sifter | Finding `AlgorithmIdentifier` through both the PKI corpus and a custom definition |
+| ASN.1 Resolver | Finding `AlgorithmIdentifier` through both the PKI corpus and a custom definition |
 | Keys | Generating an RSA 2048 key pair and verifying the private/public key relationship |
 | CSR | Generating a CSR containing a Subject DN |
 | Self-signed certificate | Generating a certificate valid for 30 days |
 | Certificate/key matching | Matching the generated certificate to its public key |
 | Certificate parsing | Verifying that the generated certificate root is of kind `certificate` |
-| Network plans | Confirming zero fetches for a generated certificate with no resource URLs |
+| Network plans | Verify no-resource, AIA, CDP, duplicate URI, filtering, and skipped OCSP cases |
 | SSRF protection | Rejecting an HTTP request to `127.0.0.1` |
 | PKCS#12 | Writing a key and certificate to PFX, then reading it back and finding one key |
 
-Cryptographic material is generated during the test. No fixed private key is stored in the repository.
+The suite generates key pairs at runtime. `scripts/fixtures/plan-only.pem` is a synthetic public certificate with test URIs. Its private key is discarded. No network service is required.
+
+`scripts/stdio-test.mjs` launches the compiled server through an npm-style symlink on Unix, invokes all 28 tools, and retrieves all three prompts through `scripts/check-client.mjs`. An optional first argument selects an installed Node.js entry point.
 
 ## 4. CI Matrix
 
@@ -71,12 +75,10 @@ The npm release workflow repeats check, smoke, and package preview on Node.js 24
 
 The current smoke test does not directly cover:
 
-- Listing and invoking tools, or listing the three prompts, through a stdio MCP client
 - Streamable HTTP MCP request handling
 - Bearer authentication, CORS, Content-Length checks, request timeout, 404, or health/readiness routes
 - Successful external HTTP retrieval, OCSP POST, redirects, oversized responses, or timeouts
 - Each rejected IPv4/IPv6 range or multiple DNS answers
-- The individual OID encode, decode, and resolve tools
 - Every input format and output encoding
 - Every supported key algorithm and runtime-specific differences
 - Error contracts for malformed certificates, PFX, and ASN.1 data

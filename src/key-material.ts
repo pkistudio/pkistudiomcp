@@ -1,12 +1,10 @@
-import * as asn1js from "asn1js";
-import { PvkGadgetsCore, type KeyAlgorithmCandidate } from "@pkistudio/pvkgadgets";
-import type { Pkcs12KeyMaterial } from "@pkistudio/pvkgadgets/pkcs12";
+import { KeyGadgetsCore, type KeyAlgorithmCandidate } from "@pkistudio/keygadgets";
+import type { Pkcs12KeyMaterial } from "@pkistudio/keygadgets/pkcs12";
 
 import { decodeInputBytes, encodeOutputBytes } from "./pkistudio.js";
 
 type InputFormat = "auto" | "der" | "ber" | "pem" | "base64" | "headerless-pem" | "hex";
 type OutputEncoding = "hex" | "base64";
-type Asn1Node = ReturnType<typeof asn1js.fromBER>["result"];
 
 type MaterialInput = {
   data: string;
@@ -76,16 +74,16 @@ type WritePkcs12Input = {
 };
 
 export async function listSupportedKeyAlgorithms() {
-  const algorithms = await PvkGadgetsCore.getSupportedKeyAlgorithms();
+  const algorithms = await KeyGadgetsCore.getSupportedKeyAlgorithms();
   return { algorithms: algorithms.map(describeKeyAlgorithmCandidate) };
 }
 
 export async function generateKeyPair(input: GenerateKeyPairInput) {
-  const material = await PvkGadgetsCore.generateKeyPair(input.algorithm, { label: input.label });
+  const material = await KeyGadgetsCore.generateKeyPair(input.algorithm, { label: input.label });
   if (!material.privateKeyDer || !material.publicKeyDer) throw new Error("The runtime did not return a key pair.");
 
   const encoding = input.encoding ?? "hex";
-  const keyInfo = PvkGadgetsCore.recognizeKeyMaterial({
+  const keyInfo = KeyGadgetsCore.recognizeKeyMaterial({
     privateKeyDer: material.privateKeyDer,
     publicKeyDer: material.publicKeyDer,
   });
@@ -102,8 +100,8 @@ export async function generateKeyPair(input: GenerateKeyPairInput) {
 export function recognizeKeyMaterial(input: RecognizeInput) {
   const decoded = decodeInputBytes(input.data, input.format);
   const info = input.kind === "public"
-    ? PvkGadgetsCore.recognizeKeyMaterial({ publicKeyDer: decoded.bytes })
-    : PvkGadgetsCore.recognizeKeyMaterial({ privateKeyDer: decoded.bytes });
+    ? KeyGadgetsCore.recognizeKeyMaterial({ publicKeyDer: decoded.bytes })
+    : KeyGadgetsCore.recognizeKeyMaterial({ privateKeyDer: decoded.bytes });
 
   return {
     kind: input.kind,
@@ -116,8 +114,8 @@ export function recognizeKeyMaterial(input: RecognizeInput) {
 export async function verifyKeyPair(input: VerifyKeyPairInput) {
   const privateKey = decodeInputBytes(input.privateKey, input.privateKeyFormat);
   const publicKey = decodeInputBytes(input.publicKey, input.publicKeyFormat);
-  const keyInfo = PvkGadgetsCore.recognizeKeyMaterial({ privateKeyDer: privateKey.bytes, publicKeyDer: publicKey.bytes });
-  const matches = await PvkGadgetsCore.verifyPrivateKeyMatchesPublicKey(privateKey.bytes, publicKey.bytes, keyInfo);
+  const keyInfo = KeyGadgetsCore.recognizeKeyMaterial({ privateKeyDer: privateKey.bytes, publicKeyDer: publicKey.bytes });
+  const matches = await KeyGadgetsCore.verifyPrivateKeyMatchesPublicKey(privateKey.bytes, publicKey.bytes, keyInfo);
 
   return {
     matches,
@@ -135,17 +133,17 @@ export async function certificateMatchesKey(input: CertificateMatchesKeyInput) {
   }
 
   const certificate = decodeInputBytes(input.certificate, input.certificateFormat);
-  const certificatePublicKeyDer = getCertificatePublicKeyDer(certificate.bytes);
-  const certificatePublicKeyInfo = PvkGadgetsCore.recognizeKeyMaterial({ publicKeyDer: certificatePublicKeyDer });
+  const certificatePublicKeyDer = KeyGadgetsCore.extractCertificatePublicKey(certificate.bytes);
+  const certificatePublicKeyInfo = KeyGadgetsCore.recognizeKeyMaterial({ publicKeyDer: certificatePublicKeyDer });
   const publicKey = input.publicKey ? decodeInputBytes(input.publicKey, input.publicKeyFormat) : undefined;
   const privateKey = input.privateKey ? decodeInputBytes(input.privateKey, input.privateKeyFormat) : undefined;
-  const keyInfo = PvkGadgetsCore.recognizeKeyMaterial({
+  const keyInfo = KeyGadgetsCore.recognizeKeyMaterial({
     privateKeyDer: privateKey?.bytes,
     publicKeyDer: publicKey?.bytes,
   });
   const matches = publicKey
-    ? PvkGadgetsCore.bytesEqual(publicKey.bytes, certificatePublicKeyDer)
-    : await PvkGadgetsCore.verifyPrivateKeyMatchesPublicKey(privateKey?.bytes ?? new Uint8Array(), certificatePublicKeyDer, keyInfo);
+    ? KeyGadgetsCore.bytesEqual(publicKey.bytes, certificatePublicKeyDer)
+    : await KeyGadgetsCore.verifyPrivateKeyMatchesPublicKey(privateKey?.bytes ?? new Uint8Array(), certificatePublicKeyDer, keyInfo);
 
   return {
     matches,
@@ -165,12 +163,12 @@ export async function createCsr(input: CreateCsrInput) {
   const privateKey = decodeInputBytes(input.privateKey, input.privateKeyFormat);
   const publicKey = decodeInputBytes(input.publicKey, input.publicKeyFormat);
   const hashAlgorithm = input.hashAlgorithm ?? "SHA-256";
-  const keyInfo = PvkGadgetsCore.recognizeKeyMaterial({ privateKeyDer: privateKey.bytes, publicKeyDer: publicKey.bytes });
-  const result = await PvkGadgetsCore.createCsr({
+  const keyInfo = KeyGadgetsCore.recognizeKeyMaterial({ privateKeyDer: privateKey.bytes, publicKeyDer: publicKey.bytes });
+  const result = await KeyGadgetsCore.createCsr({
     privateKeyDer: privateKey.bytes,
     publicKeyDer: publicKey.bytes,
     subjectDn: input.subjectDn,
-    subjectBytes: PvkGadgetsCore.createSubjectDn(input.subjectDn),
+    subjectBytes: KeyGadgetsCore.createSubjectDn(input.subjectDn),
     hashAlgorithm,
   });
 
@@ -192,12 +190,12 @@ export async function createSelfSignedCertificate(input: CreateSelfSignedCertifi
   const keyUsages = input.keyUsages ?? ["digitalSignature", "keyCertSign", "cRLSign"];
   const notBefore = new Date();
   const notAfter = new Date(notBefore.getTime() + validityDays * 24 * 60 * 60 * 1000);
-  const keyInfo = PvkGadgetsCore.recognizeKeyMaterial({ privateKeyDer: privateKey.bytes, publicKeyDer: publicKey.bytes });
-  const result = await PvkGadgetsCore.createSelfSignedCertificate({
+  const keyInfo = KeyGadgetsCore.recognizeKeyMaterial({ privateKeyDer: privateKey.bytes, publicKeyDer: publicKey.bytes });
+  const result = await KeyGadgetsCore.createSelfSignedCertificate({
     privateKeyDer: privateKey.bytes,
     publicKeyDer: publicKey.bytes,
     subjectDn: input.subjectDn,
-    subjectBytes: PvkGadgetsCore.createSubjectDn(input.subjectDn),
+    subjectBytes: KeyGadgetsCore.createSubjectDn(input.subjectDn),
     hashAlgorithm,
     validityDays,
     keyUsages,
@@ -219,7 +217,7 @@ export async function createSelfSignedCertificate(input: CreateSelfSignedCertifi
 
 export async function readPkcs12(input: ReadPkcs12Input) {
   const decoded = decodeInputBytes(input.data, input.format);
-  const keys: Pkcs12KeyMaterial[] = await PvkGadgetsCore.readPkcs12(decoded.bytes, input.password, { sourceName: input.sourceName });
+  const keys: Pkcs12KeyMaterial[] = await KeyGadgetsCore.readPkcs12(decoded.bytes, input.password, { sourceName: input.sourceName });
   const encoding = input.encoding ?? "hex";
 
   return {
@@ -229,7 +227,7 @@ export async function readPkcs12(input: ReadPkcs12Input) {
       id: key.id,
       label: key.label,
       sourceName: key.sourceName,
-      keyInfo: PvkGadgetsCore.recognizeKeyMaterial({ privateKeyDer: key.privateKeyDer, publicKeyDer: key.publicKeyDer }),
+      keyInfo: KeyGadgetsCore.recognizeKeyMaterial({ privateKeyDer: key.privateKeyDer, publicKeyDer: key.publicKeyDer }),
       privateKey: describeBytes(key.privateKeyDer, encoding),
       publicKey: key.publicKeyDer ? describeBytes(key.publicKeyDer, encoding) : undefined,
       certificate: key.certificateDer ? describeBytes(key.certificateDer, encoding) : undefined,
@@ -238,7 +236,7 @@ export async function readPkcs12(input: ReadPkcs12Input) {
 }
 
 export async function writePkcs12(input: WritePkcs12Input) {
-  const bytes = await PvkGadgetsCore.writePkcs12(
+  const bytes = await KeyGadgetsCore.writePkcs12(
     input.keys.map((key) => ({
       label: key.label,
       privateKeyDer: decodeInputBytes(key.privateKey, key.privateKeyFormat).bytes,
@@ -256,7 +254,7 @@ export async function writePkcs12(input: WritePkcs12Input) {
 }
 
 function getGenerationOptions(selection: string): KeyAlgorithmCandidate {
-  const supported = PvkGadgetsCore.keyAlgorithms.find((candidate) => candidate.id === selection);
+  const supported = KeyGadgetsCore.keyAlgorithms.find((candidate) => candidate.id === selection);
   if (!supported) throw new Error(`Unsupported algorithm: ${selection || "(none selected)"}`);
   return supported;
 }
@@ -277,43 +275,4 @@ function describeBytes(bytes: Uint8Array, encoding: OutputEncoding = "hex") {
     length: bytes.length,
     data: encodeOutputBytes(bytes, encoding),
   };
-}
-
-function getCertificatePublicKeyDer(certificateDer: Uint8Array): Uint8Array {
-  const certificate = parseAsn1(certificateDer);
-  const tbsCertificate = readSequenceChild(certificate, 0);
-  const children = readChildren(tbsCertificate);
-  const hasVersion = isContextSpecific(children[0], 0);
-  const subjectPublicKeyInfo = children[hasVersion ? 6 : 5];
-  if (!subjectPublicKeyInfo) throw new Error("Certificate subjectPublicKeyInfo was not found.");
-  return new Uint8Array(subjectPublicKeyInfo.toBER(false));
-}
-
-function parseAsn1(bytes: Uint8Array): Asn1Node {
-  const asn1 = asn1js.fromBER(toArrayBuffer(bytes));
-  if (asn1.offset === -1) throw new Error("Invalid DER.");
-  if (asn1.offset !== bytes.byteLength) throw new Error("DER has trailing data.");
-  return asn1.result;
-}
-
-function readSequenceChild(node: Asn1Node, index: number): Asn1Node {
-  const child = readChildren(node)[index];
-  if (!child) throw new Error("Missing ASN.1 sequence child.");
-  return child;
-}
-
-function readChildren(node: Asn1Node): Asn1Node[] {
-  const valueBlock = node.valueBlock as { value?: Asn1Node[] };
-  return Array.isArray(valueBlock.value) ? valueBlock.value : [];
-}
-
-function isContextSpecific(node: Asn1Node | undefined, tagNumber: number): boolean {
-  const idBlock = node?.idBlock as { tagClass?: number; tagNumber?: number } | undefined;
-  return idBlock?.tagClass === 3 && idBlock.tagNumber === tagNumber;
-}
-
-function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
-  const buffer = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(buffer).set(bytes);
-  return buffer;
 }

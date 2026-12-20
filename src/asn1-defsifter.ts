@@ -1,14 +1,4 @@
-import {
-  createCandidateReport,
-  createPkiCandidateReport,
-  getPkiProfileTypeNames,
-  parseAsn1DefinitionCorpus,
-  pkiProfileTypeNames,
-  type CandidateReportOptions,
-  type PkiCandidateReportOptions,
-  type PkiProfileName,
-  type SchemaCorpus,
-} from "@pkistudio/asn1defsifter";
+import { createRequire } from "node:module";
 
 type InputFormat = "auto" | "der" | "ber" | "pem" | "base64" | "headerless-pem" | "hex";
 
@@ -26,6 +16,23 @@ type CandidateReportBaseInput = {
   maxSubtreeReports?: number;
 };
 
+export const profileNames = ["components", "x509", "pkcs10", "pkcs8", "cms"] as const;
+type PkiProfileName = (typeof profileNames)[number];
+type CandidateReportOptions = Omit<CandidateReportBaseInput, "data" | "format"> & {
+  parseOptions: { format?: InputFormat };
+  schemaCorpus?: unknown;
+};
+type PkiCandidateReportOptions = CandidateReportOptions & { profiles?: PkiProfileName[] };
+
+// ASN.1 Resolver publishes a CommonJS core without TypeScript declarations.
+const resolver = createRequire(import.meta.url)("@pkistudio/asn1resolver") as {
+  parseAsn1DefinitionCorpus(definitions: string[]): unknown;
+  createCandidateReport(data: string, options: CandidateReportOptions): Promise<Record<string, unknown>>;
+  createPkiCandidateReport(data: string, options: PkiCandidateReportOptions): Promise<Record<string, unknown>>;
+  getPkiProfileTypeNames(profiles: PkiProfileName[]): string[];
+  pkiProfileTypeNames: Record<PkiProfileName, readonly string[]>;
+};
+
 type DefinitionSifterInput = CandidateReportBaseInput & {
   definition?: string;
   definitions?: string[];
@@ -37,32 +44,32 @@ type PkiDefinitionSifterInput = CandidateReportBaseInput & {
 
 export async function siftAsn1DefinitionCandidates(input: DefinitionSifterInput) {
   const schemaCorpus = readDefinitionCorpus(input);
-  const report = await createCandidateReport(input.data, {
+  const report = await resolver.createCandidateReport(input.data, {
     ...readCandidateReportOptions(input),
     schemaCorpus,
   });
 
   return {
-    packageName: "@pkistudio/asn1defsifter",
+    packageName: "@pkistudio/asn1resolver",
     corpus: schemaCorpus ? "custom-definitions" : "built-in-pki-components",
     ...report,
   };
 }
 
 export async function siftPkiAsn1DefinitionCandidates(input: PkiDefinitionSifterInput) {
-  const report = await createPkiCandidateReport(input.data, readPkiCandidateReportOptions(input));
+  const report = await resolver.createPkiCandidateReport(input.data, readPkiCandidateReportOptions(input));
 
   return {
-    packageName: "@pkistudio/asn1defsifter",
+    packageName: "@pkistudio/asn1resolver",
     profiles: input.profiles ?? [],
-    includedProfileTypes: input.profiles ? getPkiProfileTypeNames(input.profiles) : undefined,
+    includedProfileTypes: input.profiles ? resolver.getPkiProfileTypeNames(input.profiles) : undefined,
     ...report,
   };
 }
 
 export function listAsn1DefinitionSifterFeatures() {
   return {
-    packageName: "@pkistudio/asn1defsifter",
+    packageName: "@pkistudio/asn1resolver",
     scope: "Rank ASN.1 definition candidates for DER/TLV fragments with explainable evidence, diagnostics, and ambiguity notes.",
     tools: [
       {
@@ -74,7 +81,7 @@ export function listAsn1DefinitionSifterFeatures() {
         corpus: "Built-in PKI component corpus with optional profile filters.",
       },
     ],
-    pkiProfiles: pkiProfileTypeNames,
+    pkiProfiles: resolver.pkiProfileTypeNames,
     options: [
       "maxResults",
       "minScore",
@@ -110,8 +117,8 @@ function readPkiCandidateReportOptions(input: PkiDefinitionSifterInput): PkiCand
   };
 }
 
-function readDefinitionCorpus(input: DefinitionSifterInput): SchemaCorpus | undefined {
+function readDefinitionCorpus(input: DefinitionSifterInput) {
   const definitions = [input.definition, ...(input.definitions ?? [])].filter((definition): definition is string => Boolean(definition));
   if (definitions.length === 0) return undefined;
-  return parseAsn1DefinitionCorpus(definitions);
+  return resolver.parseAsn1DefinitionCorpus(definitions);
 }

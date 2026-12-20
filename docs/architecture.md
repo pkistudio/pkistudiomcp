@@ -45,12 +45,18 @@ flowchart LR
 | --- | --- | --- |
 | `src/index.ts` | MCP server creation, registration of 28 tools and three prompts, Zod input schemas, and stdio startup | MCP SDK, Zod, all adapters |
 | `src/http.ts` | HTTP configuration, routing, optional Bearer authentication, CORS, health endpoints, and Streamable HTTP connection | MCP SDK, `src/index.ts` |
-| `src/pkistudio.ts` | ASN.1 parsing, summaries and node operations, OID conversion and resolution, and shared byte conversion | `@pkistudio/pkistudiojs` |
-| `src/certificates.ts` | X.509 certificate tree shaping, CDP/AIA/OCSP plan collection, and explicit external retrieval | `@pkistudio/certgadgets`, `src/safe-fetch.ts` |
-| `src/key-material.ts` | Key recognition, generation and matching; CSR and self-signed certificate generation; PKCS#12 input/output | `@pkistudio/pvkgadgets`, `asn1js` |
-| `src/asn1-builder.ts` | ASN.1 definition parsing, schema/instance validation, and DER generation | `@pkistudio/asn1instancebuilder` |
-| `src/asn1-defsifter.ts` | ASN.1 type candidate scoring and PKI profile filtering | `@pkistudio/asn1defsifter` |
+| `src/pkistudio.ts` | ASN.1 parsing, summaries and node operations, OID conversion and resolution, and shared byte conversion | `@pkistudio/dereditor` |
+| `src/certificates.ts` | Certificate response serialization and explicit, filtered retrieval | `src/certificate-tree.ts`, `src/safe-fetch.ts` |
+| `src/certificate-tree.ts` | Adapt semantic fields and their original DER to the MCP certificate tree | `@pkistudio/x509gadgets`, `asn1js` |
+| `src/certificate-resources.ts` | Read URI and AIA access method values from extension DER and build local plans | `asn1js` |
+| `src/key-material.ts` | Key recognition, generation and matching; CSR and self-signed certificate generation; PKCS#12 input/output | `@pkistudio/keygadgets` |
+| `src/asn1-builder.ts` | ASN.1 definition parsing, schema/instance validation, and DER generation | `@pkistudio/derbuilder` |
+| `src/asn1-defsifter.ts` | ASN.1 type candidate scoring and PKI profile filtering | `@pkistudio/asn1resolver` |
 | `src/safe-fetch.ts` | HTTP(S) retrieval, destination and port restrictions, DNS result pinning, and redirect, size, and time limits | Node.js HTTP/DNS APIs |
+
+The TypeScript build resolves extensionless imports in the family libraries' declarations with bundler resolution. The emitted code is plain ESM for Node. Local imports use explicit `.js` paths and the stdio test runs the compiled entry point.
+
+The compiler checks dependency declarations on every build. DerEditor 0.1.x ships JavaScript, so `src/types/dereditor.d.ts` describes the core, OID resolver and viewer entry points used by MCP and X.509 Gadgets. PKIjs 3.4.0 delegates `generateKey` to Web Crypto. The module augmentation in `src/types/pkijs.d.ts` adds the missing X25519 overload for TypeScript 6. Recheck these declarations when upgrading either package and remove them once upstream types cover the same APIs.
 
 Dependencies flow in one direction from the MCP boundary to domain adapters and then to PKI Studio family libraries. Because `src/http.ts` also uses `createPkiStudioMcpServer` from `src/index.ts`, tool definitions do not diverge between transports.
 
@@ -85,7 +91,7 @@ sequenceDiagram
     participant C as MCP client
     participant M as index.ts
     participant A as pkistudio.ts
-    participant P as PkiStudioJS
+    participant P as DerEditor
 
     C->>M: parse_asn1(data, format, options)
     M->>M: Validate input with Zod
@@ -105,7 +111,7 @@ Node IDs returned by `parse_asn1` are passed together with the same input data t
 ```mermaid
 flowchart TD
     Input["Certificate input"] --> Decode["Detect format and decode bytes"]
-    Decode --> Parse["Create certificate document with CertGadgets"]
+    Decode --> Parse["Create certificate document with X.509 Gadgets"]
     Parse --> Tree["Serialize certificate tree as JSON"]
     Parse --> Plans["Collect CDP/AIA/OCSP retrieval plans"]
     Plans --> ParseOnly["parse_certificate: return plans only"]
@@ -132,7 +138,7 @@ Resources are fetched sequentially in plan order. Retrieved certificates, CRLs, 
 - Binary output uses `hex` or `base64`, with defaults defined by each tool.
 - Tool results are returned as an indented JSON string in a single MCP `text` content item.
 - Certificate document timestamps are returned as ISO 8601 strings.
-- The OID name dictionary is loaded from `oids.json` in `@pkistudio/pkistudiojs` on first use and reused within the process. If loading fails, the implementation falls back to an empty dictionary.
+- The OID name dictionary is loaded from `oids.json` in `@pkistudio/dereditor` on first use and reused within the process. If loading fails, the implementation falls back to an empty dictionary.
 
 ## 7. State and Concurrency
 
