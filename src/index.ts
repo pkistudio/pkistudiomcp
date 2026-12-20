@@ -109,7 +109,7 @@ const certificateNetworkResourceKindSchema = z.enum(["ocsp", "ca-issuers", "crl"
 export function createPkiStudioMcpServer(): McpServer {
   const server = new McpServer({
     name: "@pkistudio/pkistudiomcp",
-    version: "0.7.2",
+    version: "0.7.3",
   });
 
 registerPkiStudioPrompts(server);

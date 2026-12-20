@@ -1,6 +1,6 @@
 {
   "name": "@pkistudio/pkistudiomcp",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Local MCP server for ASN.1, certificate and key tools from PKI Studio.",
   "type": "module",
   "repository": {
