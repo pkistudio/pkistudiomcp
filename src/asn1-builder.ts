@@ -7,7 +7,7 @@ import {
   type Asn1SchemaModule,
   type SchemaDiagnostic,
   type InstanceDiagnostic,
-} from "@pkistudio/asn1instancebuilder/core";
+} from "@pkistudio/derbuilder/core";
 
 import { summarizeAsn1 } from "./pkistudio.js";
 
@@ -170,7 +170,7 @@ export function createAsn1Instance(input: CreateInstanceInput) {
 
 export function listAsn1BuilderFeatures() {
   return {
-    packageName: "@pkistudio/asn1instancebuilder",
+    packageName: "@pkistudio/derbuilder",
     scope: "Build DER instances from a supported ASN.1 definition subset or Schema Model JSON.",
     supported: SUPPORTED_FEATURES,
   };

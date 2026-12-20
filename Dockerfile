@@ -4,7 +4,9 @@ FROM node:24-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts
+RUN --mount=type=secret,id=npm_ca \
+    if [ -f /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi && \
+    npm ci --ignore-scripts --no-audit --no-fund
 
 COPY tsconfig.json ./
 COPY src ./src
@@ -18,11 +20,13 @@ ENV PKISTUDIOMCP_HTTP_HOST=0.0.0.0
 ENV PKISTUDIOMCP_HTTP_PORT=3000
 ENV PKISTUDIOMCP_HTTP_PATH=/mcp
 
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY --chmod=0644 package.json package-lock.json ./
+RUN --mount=type=secret,id=npm_ca \
+    if [ -f /run/secrets/npm_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca; fi && \
+    npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
-COPY README.md LICENSE ./
+COPY --chmod=0644 README.md LICENSE ./
 
 USER node
 EXPOSE 3000

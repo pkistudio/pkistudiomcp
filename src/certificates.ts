@@ -1,12 +1,6 @@
-import {
-  CertGadgetsCore,
-  collectNetworkValidationPlans,
-  createCertificateFromBytes,
-  type CertificateNetworkResource,
-  type CertificateTreeNode,
-  type NetworkResourceKind,
-  type NetworkValidationPlan,
-} from "@pkistudio/certgadgets";
+import { X509GadgetsCore } from "@pkistudio/x509gadgets";
+import { readCertificateTree, type CertificateTreeNode } from "./certificate-tree.js";
+import type { CertificateNetworkResource, NetworkResourceKind, NetworkValidationPlan } from "./certificate-resources.js";
 
 import { decodeInputBytes, encodeOutputBytes } from "./pkistudio.js";
 import { safeFetchBytes } from "./safe-fetch.js";
@@ -49,17 +43,6 @@ type SerializedCertificateTreeNode = Omit<CertificateTreeNode, "derBytes" | "net
   childrenTruncated?: number;
 };
 
-type NetworkResourceWithNode = CertificateNetworkResource & {
-  nodeId: string;
-};
-
-type SerializedNetworkValidationPlan = Omit<NetworkValidationPlan, "requestBytes" | "targetCertificateBytes" | "issuerCertificateBytes"> & {
-  kind?: NetworkResourceKind;
-  requestBytes?: ByteDescription;
-  targetCertificateBytes?: ByteDescription;
-  issuerCertificateBytes?: ByteDescription;
-};
-
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_BYTES = 1_048_576;
 const DEFAULT_MAX_RESOURCES = 10;
@@ -69,7 +52,8 @@ export function parseCertificate(input: ParseCertificateInput) {
   const derEncoding = input.derEncoding ?? "hex";
 
   return {
-    certGadgetsVersion: CertGadgetsCore.version,
+    certGadgetsVersion: X509GadgetsCore.version, // Retained for existing clients.
+    x509GadgetsVersion: X509GadgetsCore.version,
     sourceFormat: decoded.format,
     length: decoded.bytes.length,
     document: {
@@ -85,7 +69,7 @@ export function parseCertificate(input: ParseCertificateInput) {
       }),
     },
     networkResources: resources,
-    networkPlans: plans.map((plan) => serializePlan(plan, resources, derEncoding)),
+    networkPlans: plans,
   };
 }
 
@@ -96,13 +80,13 @@ export async function fetchCertificateNetworkResources(input: FetchCertificateNe
   const maxBytes = input.maxBytes ?? DEFAULT_MAX_BYTES;
   const maxResources = input.maxResources ?? DEFAULT_MAX_RESOURCES;
   const selectedPlans = plans
-    .map((plan) => ({ plan, kind: findResourceKind(plan.url, resources) }))
-    .filter(({ plan, kind }) => shouldFetchPlan(plan, kind, input))
+    .filter(plan => !input.urls?.length || input.urls.includes(plan.url))
+    .filter(plan => !input.resourceKinds?.length || input.resourceKinds.includes(plan.kind))
     .slice(0, maxResources);
 
   const results = [];
-  for (const { plan, kind } of selectedPlans) {
-    results.push(await fetchPlan(plan, kind, { timeoutMs, maxBytes, encoding }));
+  for (const plan of selectedPlans) {
+    results.push(await fetchPlan(plan, { timeoutMs, maxBytes, encoding }));
   }
 
   return {
@@ -119,11 +103,12 @@ export async function fetchCertificateNetworkResources(input: FetchCertificateNe
 
 function parseCertificateDocument(input: CertificateInput) {
   const decoded = decodeInputBytes(input.data, input.format);
-  const document = createCertificateFromBytes(decoded.bytes, input.sourceName ?? "certificate");
-  const resources = collectNetworkResources(document.root);
-  const plans = collectNetworkValidationPlans(document);
+  return { decoded, ...readCertificateTree(decoded.bytes, input.sourceName ?? "certificate") };
+}
 
-  return { decoded, document, resources, plans };
+function bytesToHexPreview(bytes: Uint8Array, limit: number) {
+  const hex = Array.from(bytes.subarray(0, limit), b => b.toString(16).padStart(2, "0")).join(" ");
+  return bytes.length > limit ? hex + " ..." : hex;
 }
 
 function serializeNode(
@@ -137,7 +122,7 @@ function serializeNode(
   if (derBytes) {
     serialized.der = options.includeDer
       ? describeBytes(derBytes, options.derEncoding)
-      : { length: derBytes.length, encoding: "hex", preview: CertGadgetsCore.bytesToHexPreview(derBytes, 48) };
+      : { length: derBytes.length, encoding: "hex", preview: bytesToHexPreview(derBytes, 48) };
   }
 
   if (networkResources?.length) {
@@ -155,77 +140,13 @@ function serializeNode(
   return serialized;
 }
 
-function collectNetworkResources(node: CertificateTreeNode): NetworkResourceWithNode[] {
-  const resources: NetworkResourceWithNode[] = [];
-
-  if (node.networkResources) {
-    resources.push(...node.networkResources.map((resource) => ({ ...resource, nodeId: node.id })));
-  }
-
-  if (node.networkUrl && node.networkKind) {
-    resources.push({ label: node.label, url: node.networkUrl, kind: node.networkKind, nodeId: node.id });
-  }
-
-  for (const child of node.children ?? []) {
-    resources.push(...collectNetworkResources(child));
-  }
-
-  return dedupeResources(resources);
-}
-
-function dedupeResources(resources: NetworkResourceWithNode[]): NetworkResourceWithNode[] {
-  const seen = new Set<string>();
-  return resources.filter((resource) => {
-    const key = `${resource.kind}\0${resource.url}\0${resource.nodeId}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-function serializePlan(
-  plan: NetworkValidationPlan,
-  resources: NetworkResourceWithNode[],
-  encoding: OutputEncoding,
-): SerializedNetworkValidationPlan {
-  const { requestBytes, targetCertificateBytes, issuerCertificateBytes, ...rest } = plan;
-  return {
-    ...rest,
-    kind: findResourceKind(plan.url, resources),
-    requestBytes: requestBytes ? describeBytes(requestBytes, encoding) : undefined,
-    targetCertificateBytes: targetCertificateBytes ? describeBytes(targetCertificateBytes, encoding) : undefined,
-    issuerCertificateBytes: issuerCertificateBytes ? describeBytes(issuerCertificateBytes, encoding) : undefined,
-  };
-}
-
-function findResourceKind(url: string, resources: NetworkResourceWithNode[]): NetworkResourceKind | undefined {
-  return resources.find((resource) => resource.url === url)?.kind ?? inferResourceKind(url);
-}
-
-function inferResourceKind(url: string): NetworkResourceKind | undefined {
-  const lowerUrl = url.toLowerCase();
-  if (lowerUrl.includes("ocsp")) return "ocsp";
-  if (lowerUrl.endsWith(".crl") || lowerUrl.includes("crl")) return "crl";
-  if (lowerUrl.includes("ca")) return "ca-issuers";
-  return undefined;
-}
-
-function shouldFetchPlan(
-  plan: NetworkValidationPlan,
-  kind: NetworkResourceKind | undefined,
-  input: FetchCertificateNetworkResourcesInput,
-): boolean {
-  if (input.urls?.length && !input.urls.includes(plan.url)) return false;
-  if (input.resourceKinds?.length && (!kind || !input.resourceKinds.includes(kind))) return false;
-  return true;
-}
-
 async function fetchPlan(
   plan: NetworkValidationPlan,
-  kind: NetworkResourceKind | undefined,
   options: { timeoutMs: number; maxBytes: number; encoding: OutputEncoding },
 ) {
-  if (plan.operation === "OCSP.query" && !plan.requestBytes) {
+  const { kind } = plan;
+  // The certificate alone does not supply an issuer or an OCSP request body.
+  if (plan.operation === "OCSP.query") {
     return {
       ok: false,
       skipped: true,
@@ -239,9 +160,7 @@ async function fetchPlan(
 
   try {
     const response = await safeFetchBytes(plan.url, {
-      method: plan.method ?? (plan.requestBytes ? "POST" : "GET"),
-      headers: createFetchHeaders(plan),
-      body: plan.requestBytes,
+      method: "GET",
       timeoutMs: options.timeoutMs,
       maxBytes: options.maxBytes,
     });
@@ -273,13 +192,6 @@ async function fetchPlan(
   }
 }
 
-function createFetchHeaders(plan: NetworkValidationPlan): Headers {
-  const headers = new Headers();
-  if (plan.acceptMediaType) headers.set("accept", plan.acceptMediaType);
-  if (plan.requestMediaType) headers.set("content-type", plan.requestMediaType);
-  return headers;
-}
-
 function getResponseHeader(headers: Record<string, string | string[]>, name: string): string | undefined {
   const value = headers[name.toLowerCase()];
   return Array.isArray(value) ? value[0] : value;
@@ -290,6 +202,6 @@ function describeBytes(bytes: Uint8Array, encoding: OutputEncoding = "base64"): 
     length: bytes.length,
     encoding,
     data: encodeOutputBytes(bytes, encoding),
-    preview: CertGadgetsCore.bytesToHexPreview(bytes, 48),
+    preview: bytesToHexPreview(bytes, 48),
   };
 }

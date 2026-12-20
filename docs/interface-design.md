@@ -81,7 +81,7 @@ The intended workflow starts with `summarize_asn1` for an overview, then uses `p
 
 The `roundTrip` value from `normalize_asn1_input` means the input bytes exactly match the bytes produced after parsing and re-encoding. It is not a general proof that two ASN.1 encodings are semantically equivalent.
 
-### 4.2 ASN.1 Instance Builder
+### 4.2 DER Builder
 
 Input is either an ASN.1 definition string or Schema Model JSON. Supported behavior includes primitive types, SEQUENCE/SET/CHOICE, OF types, defined-type references, and low-number context-specific tags. Known unsupported areas include constraints, extension markers, parameterized types, value assignments, macros, full module IMPORTS, and high-tag-number forms. `list_asn1_builder_features` is the runtime source of truth for the complete list.
 
@@ -95,7 +95,7 @@ Generation follows this sequence:
 
 Some diagnostic failures are returned as results containing `hasErrors` and diagnostic arrays instead of being thrown as exceptions.
 
-### 4.3 ASN.1 Definition Sifter
+### 4.3 ASN.1 Resolver
 
 Candidate identification is a ranking with scores, evidence, diagnostics, and ambiguity notes, not a definitive type decision. The built-in PKI corpus can be filtered with the `components`, `x509`, `pkcs10`, `pkcs8`, and `cms` profiles. Additional reports for child TLVs are bounded by count and depth.
 
@@ -109,7 +109,7 @@ Candidate identification is a ranking with scores, evidence, diagnostics, and am
 
 ### 4.5 Certificate Network Resources
 
-Parsing and network access are intentionally separate.
+Parsing and network access are intentionally separate. The MCP adapter preserves the certificate root, validity interval, per-field DER, and resource links. Both `x509GadgetsVersion` and the compatibility field `certGadgetsVersion` identify the X.509 Gadgets version. The human-readable labels and summaries can differ from older releases.
 
 - `parse_certificate`: returns CDP/AIA/OCSP URLs and retrieval plans without network access.
 - `fetch_certificate_network_resources`: selects plans with `resourceKinds`, `urls`, and `maxResources`, then performs retrieval.

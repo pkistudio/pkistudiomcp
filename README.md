@@ -15,12 +15,12 @@ The server is designed for local assistant workflows first. Certificate parsing,
 - stdio MCP server for local VS Code, GitHub Copilot, Claude Desktop, and other MCP clients.
 - Streamable HTTP MCP server for local, containerized, or controlled remote deployments.
 - ASN.1 / DER / BER / PEM parsing, summaries, node extraction, and decoded node values.
-- OBJECT IDENTIFIER encoding, decoding, and name resolution through PkiStudioJS.
-- X.509 certificate parsing through CertGadgets, including CDP/AIA/OCSP resource plans without automatic network access.
-- PKCS#8 private key and SPKI public key recognition, key pair generation, key verification, certificate/key matching, CSR creation, and self-signed certificate creation through Private Key Gadgets.
+- OBJECT IDENTIFIER encoding, decoding, and name resolution through DerEditor.
+- X.509 certificate parsing through X.509 Gadgets, including CDP/AIA/OCSP resource plans without automatic network access.
+- PKCS#8 private key and SPKI public key recognition, key pair generation, key verification, certificate/key matching, CSR creation, and self-signed certificate creation through Key Gadgets.
 - PKCS#12 / PFX import and export helpers for certificate and key bundles.
-- ASN.1 Instance Builder tools for parsing supported ASN.1 definitions, validating schema/instance JSON, and building DER.
-- ASN.1 Definition Sifter tools for ranking likely ASN.1 type definitions for DER/TLV data.
+- DER Builder tools for parsing supported ASN.1 definitions, validating schema/instance JSON, and building DER.
+- ASN.1 Resolver tools for ranking likely ASN.1 type definitions for DER/TLV data.
 - MCP workflow prompts for certificate inspection, certificate/key comparison, and PKCS#12 analysis.
 - Docker image for the Streamable HTTP server.
 
@@ -54,8 +54,8 @@ For a longer prompt list, see [Getting Started](https://github.com/pkistudio/pki
 - Key material: `recognize_key_material`, `generate_key_pair`, `verify_key_pair`, `certificate_matches_key`.
 - CSR and test certificates: `create_csr`, `create_self_signed_certificate`.
 - PKCS#12 / PFX: `read_pkcs12`, `write_pkcs12`.
-- ASN.1 Definition Sifter: `sift_asn1_definition_candidates`, `sift_pki_asn1_definition_candidates`.
-- ASN.1 Instance Builder: `parse_asn1_definition`, `validate_asn1_schema`, `validate_asn1_instance`, `create_asn1_instance`.
+- ASN.1 Resolver: `sift_asn1_definition_candidates`, `sift_pki_asn1_definition_candidates`.
+- DER Builder: `parse_asn1_definition`, `validate_asn1_schema`, `validate_asn1_instance`, `create_asn1_instance`.
 
 For all purpose-to-tool mappings, see the [Tool Guide](https://github.com/pkistudio/pkistudiomcp/wiki/Tool-Guide).
 
@@ -159,13 +159,17 @@ For standard checks, MCP smoke coverage, package preview, local Wiki clone conve
 
 ## PKI Studio Family Dependencies
 
+This source revision uses the current browser libraries. The published 0.7.2 package and Docker image predate the migration. The CLI names, HTTP endpoint, tool names (including `sift_*`), and prompt names are unchanged. ASN.1 Resolver may rank candidates differently. Certificate details can use updated display names.
+
+Certificate parsing stays local. The MCP adapter reads the original extension bytes to build retrieval plans. Only `fetch_certificate_network_resources` sends requests, subject to the existing destination and size limits. OCSP plans without request bytes are skipped.
+
 PKI Studio MCP imports the published PKI Studio family npm packages rather than vendoring their source:
 
-- `@pkistudio/pkistudiojs`
-- `@pkistudio/certgadgets`
-- `@pkistudio/pvkgadgets`
-- `@pkistudio/asn1instancebuilder`
-- `@pkistudio/asn1defsifter`
+- `@pkistudio/dereditor`
+- `@pkistudio/x509gadgets`
+- `@pkistudio/keygadgets`
+- `@pkistudio/derbuilder`
+- `@pkistudio/asn1resolver`
 
 Keep these dependencies aligned with the latest compatible PKI Studio family releases when updating MCP tool coverage or documentation.
 

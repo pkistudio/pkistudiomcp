@@ -42,7 +42,7 @@ type ParsedDocument = {
   nodes: unknown[];
 };
 
-type PkiStudioCore = {
+type DerEditorCore = {
   base64ToBytes(base64: string): Uint8Array;
   bytesToBase64(bytes: Uint8Array): string;
   decodeInput(input: string | Uint8Array, options?: Pick<ParseOptions, "format">): { bytes: Uint8Array; format: string };
@@ -99,7 +99,7 @@ type DecodeOidInput = {
 };
 
 const require = createRequire(import.meta.url);
-const pkistudio = require("@pkistudio/pkistudiojs") as PkiStudioCore;
+const derEditor = require("@pkistudio/dereditor") as DerEditorCore;
 
 let oidNames: Record<string, string> | undefined;
 
@@ -107,7 +107,7 @@ export function loadOidNames(): Record<string, string> {
   if (oidNames) return oidNames;
 
   try {
-    const corePath = require.resolve("@pkistudio/pkistudiojs");
+    const corePath = require.resolve("@pkistudio/dereditor");
     oidNames = require(join(dirname(corePath), "oids.json")) as Record<string, string>;
   } catch {
     oidNames = {};
@@ -117,18 +117,18 @@ export function loadOidNames(): Record<string, string> {
 }
 
 export function parseAsn1(input: Asn1Input) {
-  return pkistudio.parseAsn1(input.data, withOidNames(input));
+  return derEditor.parseAsn1(input.data, withOidNames(input));
 }
 
 export function summarizeAsn1(input: SummaryInput) {
-  const document = pkistudio.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
-  const nodes = pkistudio.serializeTree(document.nodes, {
+  const document = derEditor.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
+  const nodes = derEditor.serializeTree(document.nodes, {
     maxDepth: 1,
     includeHexPreview: true,
     hexPreviewLength: 96,
     oidNames: loadOidNames(),
   });
-  const flattened = flattenSerializedNodes(pkistudio.serializeTree(document.nodes, { oidNames: loadOidNames() }));
+  const flattened = flattenSerializedNodes(derEditor.serializeTree(document.nodes, { oidNames: loadOidNames() }));
   const oidNodes = flattened
     .filter((node) => node.tagName === "OBJECT IDENTIFIER")
     .map((node) => ({ oid: node.value, name: node.oidName || resolveOid(node.value).name || "" }));
@@ -146,36 +146,36 @@ export function summarizeAsn1(input: SummaryInput) {
 }
 
 export function describeNode(input: DescribeNodeInput) {
-  const document = pkistudio.parseInput(input.data, withOidNames(input));
-  const node = pkistudio.findNodeById(document.nodes, input.nodeId);
+  const document = derEditor.parseInput(input.data, withOidNames(input));
+  const node = derEditor.findNodeById(document.nodes, input.nodeId);
   if (!node) {
     throw new Error(`ASN.1 node not found: ${input.nodeId}`);
   }
 
-  return pkistudio.serializeNode(node, withOidNames(input));
+  return derEditor.serializeNode(node, withOidNames(input));
 }
 
 export function extractAsn1Node(input: NodeInput) {
-  const document = pkistudio.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
-  const node = pkistudio.findNodeById(document.nodes, input.nodeId);
+  const document = derEditor.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
+  const node = derEditor.findNodeById(document.nodes, input.nodeId);
   if (!node) {
     throw new Error(`ASN.1 node not found: ${input.nodeId}`);
   }
 
-  const bytes = pkistudio.getNodeBytes(document.nodes, input.nodeId);
+  const bytes = derEditor.getNodeBytes(document.nodes, input.nodeId);
   return {
     nodeId: input.nodeId,
     sourceFormat: document.format,
     length: bytes.length,
     encoding: input.encoding ?? "hex",
     data: encodeBytes(bytes, input.encoding),
-    node: pkistudio.serializeNode(node, { maxDepth: 1, includeHexPreview: true, oidNames: loadOidNames() }),
+    node: derEditor.serializeNode(node, { maxDepth: 1, includeHexPreview: true, oidNames: loadOidNames() }),
   };
 }
 
 export function normalizeAsn1Input(input: NormalizeInput) {
-  const document = pkistudio.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
-  const encodedBytes = pkistudio.encodeNodes(document.nodes);
+  const document = derEditor.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
+  const encodedBytes = derEditor.encodeNodes(document.nodes);
   return {
     sourceFormat: document.format,
     length: document.bytes.length,
@@ -187,18 +187,18 @@ export function normalizeAsn1Input(input: NormalizeInput) {
 }
 
 export function getAsn1NodeValue(input: NodeInput) {
-  const document = pkistudio.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
-  const node = pkistudio.findNodeById(document.nodes, input.nodeId);
+  const document = derEditor.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
+  const node = derEditor.findNodeById(document.nodes, input.nodeId);
   if (!node) {
     throw new Error(`ASN.1 node not found: ${input.nodeId}`);
   }
 
-  const valueBytes = pkistudio.getNodeValueBytes(node);
+  const valueBytes = derEditor.getNodeValueBytes(node);
   return {
     nodeId: input.nodeId,
     sourceFormat: document.format,
-    tagName: pkistudio.getTagName(node),
-    value: pkistudio.describeValue(node),
+    tagName: derEditor.getTagName(node),
+    value: derEditor.describeValue(node),
     valueLength: valueBytes.length,
     encoding: input.encoding ?? "hex",
     valueBytes: encodeBytes(valueBytes, input.encoding),
@@ -206,7 +206,7 @@ export function getAsn1NodeValue(input: NodeInput) {
 }
 
 export function encodeOidValue(oid: string) {
-  const bytes = pkistudio.encodeOid(oid);
+  const bytes = derEditor.encodeOid(oid);
   return {
     oid,
     valueHex: encodeBytes(bytes, "hex"),
@@ -216,7 +216,7 @@ export function encodeOidValue(oid: string) {
 
 export function decodeOidValue(input: DecodeOidInput) {
   const bytes = decodeBytes(input.value, input.encoding ?? "hex");
-  const oid = pkistudio.decodeOid(bytes);
+  const oid = derEditor.decodeOid(bytes);
   return {
     oid,
     valueHex: encodeBytes(bytes, "hex"),
@@ -225,7 +225,7 @@ export function decodeOidValue(input: DecodeOidInput) {
 }
 
 export function resolveOid(oid: string) {
-  const name = pkistudio.resolveOid(oid, loadOidNames());
+  const name = derEditor.resolveOid(oid, loadOidNames());
   return {
     oid,
     name,
@@ -234,7 +234,7 @@ export function resolveOid(oid: string) {
 }
 
 export function decodeInputBytes(data: string, format?: InputFormat) {
-  return pkistudio.decodeInput(data, { format });
+  return derEditor.decodeInput(data, { format });
 }
 
 export function encodeOutputBytes(bytes: Uint8Array, encoding: OutputEncoding = "hex"): string {
@@ -266,13 +266,13 @@ function countBy(values: string[]): Record<string, number> {
 }
 
 function encodeBytes(bytes: Uint8Array, encoding: OutputEncoding = "hex"): string {
-  if (encoding === "base64") return pkistudio.bytesToBase64(bytes);
-  return pkistudio.toLowerHexString(bytes);
+  if (encoding === "base64") return derEditor.bytesToBase64(bytes);
+  return derEditor.toLowerHexString(bytes);
 }
 
 function decodeBytes(value: string, encoding: OutputEncoding): Uint8Array {
-  if (encoding === "base64") return pkistudio.base64ToBytes(value);
-  return pkistudio.hexToBytes(value);
+  if (encoding === "base64") return derEditor.base64ToBytes(value);
+  return derEditor.hexToBytes(value);
 }
 
 function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {

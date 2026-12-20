@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
 import {
   listAsn1DefinitionSifterFeatures,
+  profileNames,
   siftAsn1DefinitionCandidates,
   siftPkiAsn1DefinitionCandidates,
 } from "./asn1-defsifter.js";
@@ -65,10 +67,10 @@ const asn1InputSchema = {
 
 const outputEncodingSchema = z.enum(["hex", "base64"]).default("hex").describe("Output encoding for DER or value bytes.");
 const optionalOutputEncodingSchema = z.enum(["hex", "base64"]).optional().describe("Output encoding for returned bytes.");
-const asn1BuilderSchemaModelSchema = z.record(z.string(), z.unknown()).optional().describe("ASN.1 Instance Builder Schema Model JSON. Provide this or definition.");
+const asn1BuilderSchemaModelSchema = z.record(z.string(), z.unknown()).optional().describe("DER Builder Schema Model JSON. Provide this or definition.");
 const asn1BuilderDefinitionSchema = z.string().min(1).optional().describe("Supported ASN.1 definition subset text. Provide this or schema.");
 const asn1BuilderTypeNameSchema = z.string().min(1).describe("Defined ASN.1 type name to validate or build.");
-const asn1DefinitionSifterProfileSchema = z.enum(["components", "x509", "pkcs10", "pkcs8", "cms"]);
+const asn1DefinitionSifterProfileSchema = z.enum(profileNames);
 const hashAlgorithmSchema = z.enum(["SHA-256", "SHA-384", "SHA-512"]).default("SHA-256").describe("Hash algorithm for signing.");
 const keyAlgorithmSchema = z.enum([
   "rsassa-pkcs1-v1_5-2048",
@@ -226,7 +228,7 @@ server.registerTool(
   "resolve_oid",
   {
     title: "Resolve OID",
-    description: "Resolve an object identifier using the OID names bundled with PkiStudioJS.",
+    description: "Resolve an object identifier using the OID names bundled with DerEditor.",
     inputSchema: {
       oid: z.string().regex(/^\d+(?:\.\d+)+$/).describe("Object identifier, for example 1.2.840.113549.1.1.11."),
     },
@@ -238,7 +240,7 @@ server.registerTool(
   "parse_asn1_definition",
   {
     title: "Parse ASN.1 Definition",
-    description: "Parse a supported ASN.1 definition subset into ASN.1 Instance Builder Schema Model JSON and return defined type names.",
+    description: "Parse a supported ASN.1 definition subset into DER Builder Schema Model JSON and return defined type names.",
     inputSchema: {
       definition: z.string().min(1).describe("Supported ASN.1 definition subset text."),
     },
@@ -265,7 +267,7 @@ server.registerTool(
   "validate_asn1_schema",
   {
     title: "Validate ASN.1 Schema",
-    description: "Validate a supported ASN.1 definition subset or ASN.1 Instance Builder Schema Model JSON and return schema diagnostics.",
+    description: "Validate a supported ASN.1 definition subset or DER Builder Schema Model JSON and return schema diagnostics.",
     inputSchema: {
       definition: asn1BuilderDefinitionSchema,
       schema: asn1BuilderSchemaModelSchema,
@@ -295,7 +297,7 @@ server.registerTool(
   "list_asn1_builder_features",
   {
     title: "List ASN.1 Builder Features",
-    description: "List the supported ASN.1 Instance Builder subset, JSON input shapes, and known limitations.",
+    description: "List the supported DER Builder subset, JSON input shapes, and known limitations.",
     inputSchema: {},
   },
   async () => jsonToolResult(listAsn1BuilderFeatures()),
@@ -329,7 +331,7 @@ server.registerTool(
   "sift_pki_asn1_definition_candidates",
   {
     title: "Sift PKI ASN.1 Definition Candidates",
-    description: "Rank PKI ASN.1 definition candidates using the built-in ASN.1 Definition Sifter PKI corpus and optional profile filters.",
+    description: "Rank PKI ASN.1 definition candidates using the built-in ASN.1 Resolver PKI corpus and optional profile filters.",
     inputSchema: {
       data: asn1InputSchema.data,
       format: inputFormatSchema,
@@ -351,8 +353,8 @@ server.registerTool(
 server.registerTool(
   "list_asn1_definition_sifter_features",
   {
-    title: "List ASN.1 Definition Sifter Features",
-    description: "List ASN.1 Definition Sifter tool scope, PKI profiles, and candidate report options.",
+    title: "List ASN.1 Resolver Features",
+    description: "List ASN.1 Resolver tool scope, PKI profiles, and candidate report options.",
     inputSchema: {},
   },
   async () => jsonToolResult(listAsn1DefinitionSifterFeatures()),
@@ -433,7 +435,7 @@ server.registerTool(
   "parse_certificate",
   {
     title: "Parse Certificate",
-    description: "Parse an X.509 certificate with CertGadgets and return its structure, details, and CDP/AIA/OCSP resource plans without network access.",
+    description: "Parse an X.509 certificate with X.509 Gadgets and return its structure, details, and CDP/AIA/OCSP resource plans without network access.",
     inputSchema: {
       data: z.string().min(1).describe("X.509 certificate as DER, PEM, HEX, or base64 text."),
       format: inputFormatSchema,
@@ -641,7 +643,8 @@ function jsonToolResult(value: unknown) {
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// npm invokes the package through a .bin symlink on Unix. Node resolves the module URL.
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main().catch((error: unknown) => {
     const message = error instanceof Error ? error.stack || error.message : String(error);
     console.error(message);
