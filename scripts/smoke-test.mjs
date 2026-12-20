@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import derEditor from "@pkistudio/dereditor/core";
+import oidResolver from "@pkistudio/dereditor/oid-resolver";
+import viewer from "@pkistudio/dereditor/viewer";
 
 import {
   listAsn1DefinitionSifterFeatures,
@@ -25,6 +28,13 @@ import {
 import { fetchCertificateNetworkResources, parseCertificate } from "../dist/certificates.js";
 import { parseAsn1, resolveOid } from "../dist/pkistudio.js";
 import { safeFetchBytes } from "../dist/safe-fetch.js";
+
+// Check the JavaScript entry points described in src/types/dereditor.d.ts.
+assert.equal(viewer.core, derEditor);
+assert.equal(viewer.version, derEditor.VERSION);
+assert.equal(viewer.autoInit(), null);
+assert.equal(oidResolver.resolve("2.5.4.3"), "commonName");
+assert.equal(resolveOid("2.5.4.3").name, oidResolver.resolve("2.5.4.3"));
 
 const parsed = parseAsn1({ data: "3003020101", format: "hex" });
 assert.equal(parsed.nodes[0]?.tagName, "SEQUENCE");

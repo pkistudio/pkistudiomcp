@@ -9,6 +9,7 @@ The current test suite is centered on fast smoke coverage. It verifies that the 
 | Command | Behavior |
 | --- | --- |
 | `npm run build` | Removes `dist`, compiles TypeScript into `dist`, and makes the CLI files executable |
+| `npm run typecheck` | Checks the source and all imported declaration files without writing build output |
 | `npm run check` | Builds and then checks `dist/index.js` syntax with `node --check` |
 | `npm run smoke` | Builds and then runs `scripts/smoke-test.mjs` |
 | `npm run test` | Runs check, adapter smoke tests, and a stdio client test |
@@ -32,6 +33,7 @@ npm pack --dry-run
 
 | Area | Behavior currently covered |
 | --- | --- |
+| DerEditor entry points | Core and viewer identity, DOM-free startup and OID names |
 | ASN.1 parsing | Parsing a simple SEQUENCE containing an INTEGER |
 | ASN.1 Builder | Definition parsing, duplicate-field diagnostics, invalid-instance diagnostics, DER generation, and summary |
 | ASN.1 Resolver | Finding `AlgorithmIdentifier` through both the PKI corpus and a custom definition |

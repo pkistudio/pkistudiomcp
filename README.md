@@ -139,6 +139,8 @@ npm run check
 npm run test
 ```
 
+Every build checks dependency declarations. Use `npm run typecheck` for a standalone check without writing `dist`.
+
 Run the stdio server locally:
 
 ```sh

@@ -25,6 +25,7 @@
   },
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json && chmod 755 dist/index.js dist/http.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit --skipLibCheck false",
     "check": "npm run build && node --check dist/index.js",
     "smoke": "npm run build && node scripts/smoke-test.mjs",
     "test": "npm run check && node scripts/smoke-test.mjs && node scripts/stdio-test.mjs",

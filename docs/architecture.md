@@ -56,6 +56,8 @@ flowchart LR
 
 The TypeScript build resolves extensionless imports in the family libraries' declarations with bundler resolution. The emitted code is plain ESM for Node. Local imports use explicit `.js` paths and the stdio test runs the compiled entry point.
 
+The compiler checks dependency declarations on every build. DerEditor 0.1.x ships JavaScript, so `src/types/dereditor.d.ts` describes the core, OID resolver and viewer entry points used by MCP and X.509 Gadgets. PKIjs 3.4.0 delegates `generateKey` to Web Crypto. The module augmentation in `src/types/pkijs.d.ts` adds the missing X25519 overload for TypeScript 6. Recheck these declarations when upgrading either package and remove them once upstream types cover the same APIs.
+
 Dependencies flow in one direction from the MCP boundary to domain adapters and then to PKI Studio family libraries. Because `src/http.ts` also uses `createPkiStudioMcpServer` from `src/index.ts`, tool definitions do not diverge between transports.
 
 ## 4. Runtime Topology

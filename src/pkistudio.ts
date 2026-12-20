@@ -1,67 +1,6 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-
-type InputFormat = "auto" | "der" | "ber" | "pem" | "base64" | "headerless-pem" | "hex";
-
-type ParseOptions = {
-  format?: InputFormat;
-  maxDepth?: number;
-  includeRawValue?: boolean;
-  includeHexPreview?: boolean;
-  hexPreviewLength?: number;
-  oidNames?: Record<string, string>;
-};
-
-type SerializedNode = {
-  id: string;
-  tagName: string;
-  tagClass: number;
-  tagClassName: string;
-  tagNumber: number;
-  constructed: boolean;
-  start: number;
-  headerLength: number;
-  length: number | null;
-  valueStart: number;
-  valueEnd: number;
-  end: number;
-  indefinite: boolean;
-  encapsulated: boolean;
-  value: string;
-  oidName?: string;
-  hexPreview?: string;
-  valueHex?: string;
-  children?: SerializedNode[];
-  childrenTruncated?: number;
-};
-
-type ParsedDocument = {
-  format: string;
-  bytes: Uint8Array;
-  encodedBytes: Uint8Array;
-  nodes: unknown[];
-};
-
-type DerEditorCore = {
-  base64ToBytes(base64: string): Uint8Array;
-  bytesToBase64(bytes: Uint8Array): string;
-  decodeInput(input: string | Uint8Array, options?: Pick<ParseOptions, "format">): { bytes: Uint8Array; format: string };
-  decodeOid(bytes: Uint8Array): string;
-  describeValue(node: unknown): string;
-  encodeNodes(nodes: unknown[]): Uint8Array;
-  encodeOid(oid: string): Uint8Array;
-  parseInput(input: string | Uint8Array, options?: ParseOptions): ParsedDocument;
-  parseAsn1(input: string | Uint8Array, options?: ParseOptions): { format: string; length: number; nodes: SerializedNode[] };
-  serializeNode(node: unknown, options?: ParseOptions): SerializedNode;
-  serializeTree(nodes: unknown[], options?: ParseOptions): SerializedNode[];
-  findNodeById(nodes: unknown[], nodeId: string): unknown | null;
-  getNodeBytes(nodes: unknown[], nodeId: string): Uint8Array;
-  getNodeValueBytes(node: unknown): Uint8Array;
-  getTagName(node: unknown): string;
-  hexToBytes(text: string, options?: { allowEmpty?: boolean }): Uint8Array;
-  resolveOid(oid: string, oidNames?: Record<string, string>): string;
-  toLowerHexString(bytes: Uint8Array): string;
-};
+import derEditor, { type InputFormat, type ParseOptions, type SerializedNode } from "@pkistudio/dereditor/core";
 
 type OutputEncoding = "hex" | "base64";
 
@@ -99,7 +38,6 @@ type DecodeOidInput = {
 };
 
 const require = createRequire(import.meta.url);
-const derEditor = require("@pkistudio/dereditor") as DerEditorCore;
 
 let oidNames: Record<string, string> | undefined;
 
@@ -107,7 +45,7 @@ export function loadOidNames(): Record<string, string> {
   if (oidNames) return oidNames;
 
   try {
-    const corePath = require.resolve("@pkistudio/dereditor");
+    const corePath = require.resolve("@pkistudio/dereditor/core");
     oidNames = require(join(dirname(corePath), "oids.json")) as Record<string, string>;
   } catch {
     oidNames = {};

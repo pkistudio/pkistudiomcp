@@ -4,7 +4,7 @@
 
 - Node.js 20 or later
 - npm package: `@pkistudio/pkistudiomcp`
-- Module format: ESM / NodeNext
+- Node.js runs the emitted ES modules. TypeScript uses bundler resolution for dependency declarations.
 - TypeScript output target: ES2022
 - No persistent volume, database, or external cache required
 
