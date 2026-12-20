@@ -6,7 +6,7 @@ Documentation: https://github.com/pkistudio/pkistudiomcp/wiki
 
 Maintainer-facing design documentation: [docs/README.md](https://github.com/pkistudio/pkistudiomcp/blob/main/docs/README.md)
 
-Current version: 0.7.2
+Current version: 0.7.3
 
 The server is designed for local assistant workflows first. Certificate parsing, ASN.1 parsing, key recognition, and PKCS#12 processing run inside the MCP server process. Network fetching is limited to the explicit `fetch_certificate_network_resources` tool.
 
@@ -122,14 +122,14 @@ The Docker image starts the Streamable HTTP server by default. The MCP endpoint 
 Pin a release version when reproducibility matters:
 
 ```sh
-docker run --rm -p 3000:3000 pkistudio/pkistudiomcp:0.7.2
+docker run --rm -p 3000:3000 pkistudio/pkistudiomcp:0.7.3
 ```
 
 For HTTP deployment controls, see [HTTP Deployment](https://github.com/pkistudio/pkistudiomcp/wiki/HTTP-Deployment) and [Security Notes](https://github.com/pkistudio/pkistudiomcp/wiki/Security-Notes).
 
 ## Development
 
-To test the migration from this checkout, run `docker build -t pkistudiomcp:local .` and use `pkistudiomcp:local` in the Docker command above. Builders behind a private CA can pass `--secret id=npm_ca,src=/path/to/ca.pem` to `docker build`. The optional certificate is mounted only during dependency installation.
+To test a local build, run `docker build -t pkistudiomcp:local .` and use `pkistudiomcp:local` in the Docker command above. Builders behind a private CA can pass `--secret id=npm_ca,src=/path/to/ca.pem` to `docker build`. The optional certificate is mounted only during dependency installation.
 
 Use the lockfile for local checks.
 
@@ -163,7 +163,7 @@ For standard checks, MCP smoke coverage, package preview, local Wiki clone conve
 
 ## PKI Studio Family Dependencies
 
-This source revision uses the current browser libraries. The published 0.7.2 package and Docker image predate the migration. The CLI names, HTTP endpoint, tool names (including `sift_*`), and prompt names are unchanged. ASN.1 Resolver may rank candidates differently. Certificate details can use updated display names.
+Starting with 0.7.3, the npm package and Docker image use the current PKI Studio libraries. The CLI names, HTTP endpoint, tool names (including `sift_*`), and prompt names are unchanged. ASN.1 Resolver may rank candidates differently. Certificate details can use updated display names.
 
 Certificate parsing stays local. The MCP adapter reads the original extension bytes to build retrieval plans. Only `fetch_certificate_network_resources` sends requests, subject to the existing destination and size limits. OCSP plans without request bytes are skipped.
 
