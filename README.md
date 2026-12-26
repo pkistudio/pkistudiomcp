@@ -6,7 +6,11 @@ Documentation: https://github.com/pkistudio/pkistudiomcp/wiki
 
 Maintainer-facing design documentation: [docs/README.md](https://github.com/pkistudio/pkistudiomcp/blob/main/docs/README.md)
 
-Current version: 0.7.3
+This checkout is the **0.8.0-family.0** prerelease. It requires Node.js 24 or later for ASN.1 Radar. Use `npm ci` and `npm start` to run this checkout. Registry and Docker Hub examples below refer to published versions.
+
+The server exposes 53 tools and three prompts. See [Family examples (日本語)](docs/family-tools.md) and the [70-item coverage table](docs/family-coverage.md).
+
+Two behavior changes affect existing clients. Self-signed certificates now default to `keyCertSign` and `cRLSign`. Pass `["digitalSignature","keyCertSign","cRLSign"]` to retain the previous selection. OIDs now handle multi-octet initial subidentifiers, so `2.999.3` encodes as `88 37 03`.
 
 The server is designed for local assistant workflows first. Certificate parsing, ASN.1 parsing, key recognition, and PKCS#12 processing run inside the MCP server process. Network fetching is limited to the explicit `fetch_certificate_network_resources` tool.
 
@@ -15,7 +19,9 @@ The server is designed for local assistant workflows first. Certificate parsing,
 - stdio MCP server for local VS Code, GitHub Copilot, Claude Desktop, and other MCP clients.
 - Streamable HTTP MCP server for local, containerized, or controlled remote deployments.
 - ASN.1 / DER / BER / PEM parsing, summaries, node extraction, and decoded node values.
-- OBJECT IDENTIFIER encoding, decoding, and name resolution through DerEditor.
+- Edit ASN.1 trees, control round-trip validation, inspect byte ranges and use request-specific OID names.
+- Discover DER and BER in mixed binaries, text or PDF signature containers. Inspect PKI structure and check proposed schemas with ASN.1 Radar.
+- Inspect CRLs, look up serials and check local certificate and CRL signatures with supplied issuers.
 - X.509 certificate parsing through X.509 Gadgets, including CDP/AIA/OCSP resource plans without automatic network access.
 - PKCS#8 private key and SPKI public key recognition, key pair generation, key verification, certificate/key matching, CSR creation, and self-signed certificate creation through Key Gadgets.
 - PKCS#12 / PFX import and export helpers for certificate and key bundles.
@@ -56,8 +62,10 @@ For a longer prompt list, see [Getting Started](https://github.com/pkistudio/pki
 - PKCS#12 / PFX: `read_pkcs12`, `write_pkcs12`.
 - ASN.1 Resolver: `sift_asn1_definition_candidates`, `sift_pki_asn1_definition_candidates`.
 - DER Builder: `parse_asn1_definition`, `validate_asn1_schema`, `validate_asn1_instance`, `create_asn1_instance`.
+- ASN.1 Radar includes `scan_asn1`, `extract_asn1_finding`, `inspect_asn1_encoding`, `compile_asn1_schema`, `infer_asn1_definition` and `compare_asn1_resolver`.
+- X.509 tools include `parse_x509_object`, `find_certificate_revocation`, `verify_x509_signature` and `validate_x509_documents`.
 
-For all purpose-to-tool mappings, see the [Tool Guide](https://github.com/pkistudio/pkistudiomcp/wiki/Tool-Guide).
+Use `tools/list` to discover the complete schemas. Radar analyzes structure. Check certificate and CRL signatures separately. The local document checks do not establish trust or verify PDF signatures.
 
 ## Install
 
@@ -77,6 +85,7 @@ Package commands:
 
 - `pkistudiomcp`: stdio MCP server.
 - `pkistudiomcp-http`: Streamable HTTP MCP server.
+- `pkistudiomcp-radar` runs the standalone file and stdin CLI. Run `node dist/radar-cli.js --help` from a build for all flags.
 
 ## MCP Client Quick Start
 
@@ -163,7 +172,7 @@ For standard checks, MCP smoke coverage, package preview, local Wiki clone conve
 
 ## PKI Studio Family Dependencies
 
-Starting with 0.7.3, the npm package and Docker image use the current PKI Studio libraries. The CLI names, HTTP endpoint, tool names (including `sift_*`), and prompt names are unchanged. ASN.1 Resolver may rank candidates differently. Certificate details can use updated display names.
+Starting with 0.7.3, the npm package and Docker image use the current PKI Studio libraries. The existing CLI names, HTTP endpoint, tool names (including `sift_*`), and prompt names are unchanged. ASN.1 Resolver may rank candidates differently. Certificate details can use updated display names.
 
 Certificate parsing stays local. The MCP adapter reads the original extension bytes to build retrieval plans. Only `fetch_certificate_network_resources` sends requests, subject to the existing destination and size limits. OCSP plans without request bytes are skipped.
 
@@ -174,6 +183,7 @@ The server imports these published npm packages.
 - `@pkistudio/keygadgets`
 - `@pkistudio/derbuilder`
 - `@pkistudio/asn1resolver`
+- `@pkistudio/asn1radar`
 
 Keep these dependencies aligned with the latest compatible PKI Studio family releases when updating MCP tool coverage or documentation.
 

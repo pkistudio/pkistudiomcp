@@ -1,9 +1,15 @@
+import { checkFamily } from "./family-client.mjs";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 // Exercise the wire format with ephemeral keys. Keep all private data in memory.
 export async function checkClient(client) {
   const { tools } = await client.listTools();
+  const { name, version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(client.getServerVersion()?.name, name);
+  assert.equal(client.getServerVersion()?.version, version);
   const remaining = new Set(tools.map(tool => tool.name));
+  const available = new Set(remaining);
   const call = async (name, args = {}) => {
     remaining.delete(name);
     const result = await client.callTool({ name, arguments: args });
@@ -70,7 +76,10 @@ export async function checkClient(client) {
   assert.ok(opened.keys[0].privateKey.data === keys.privateKey);
   assert.ok(opened.keys[0].certificate.data === cert.data);
 
+  const coverage = await checkFamily({ client, call, keys, cert, certificate, password, pfx });
   assert.deepEqual([...remaining], []);
+  assert.equal(available.size, 53);
+  await checkDocumentation(available, coverage, call);
   const { prompts } = await client.listPrompts();
   assert.deepEqual(prompts.map(p => p.name).sort(),
     ["analyze_pkcs12", "compare_certificate_and_key", "inspect_certificate"]);
@@ -78,5 +87,26 @@ export async function checkClient(client) {
     const result = await client.getPrompt({ name, arguments: {} });
     assert.ok(result.messages[0].content.text.length > 0);
   }
-  return { tools: tools.length, prompts: prompts.length };
+  return { tools: tools.length, prompts: prompts.length, coverage: coverage.size };
+}
+
+async function checkDocumentation(available, coverage, call) {
+  const read = file => readFileSync(new URL("../" + file, import.meta.url), "utf8");
+  const { bin } = JSON.parse(read("package.json"));
+  const rows = read("docs/family-coverage.md").split("\n").filter(line => /^\| [A-Z]\d{2} \|/.test(line));
+  assert.equal(rows.length, coverage.size);
+  for (const row of rows) {
+    const [, id, , , column] = row.split("|").map(s => s.trim());
+    assert.ok(coverage.has(id), id);
+    for (const [, name] of column.matchAll(/\x60([^\x60]+)\x60/g)) {
+      assert.ok(available.has(name) || Object.hasOwn(bin, name), id + " references " + name);
+    }
+  }
+  const table = read("docs/interface-design.md").split("\n").filter(line => /\| (No|Yes) \|$/.test(line));
+  assert.deepEqual(new Set(table.map(row => row.split("|")[2].replace(/[\x60 ]/g, ""))), available);
+  for (const [, json] of read("docs/family-tools.md").matchAll(/\x60\x60\x60json\n([\s\S]*?)\n\x60\x60\x60/g)) {
+    const { name, arguments: args } = JSON.parse(json);
+    const result = await call(name, args);
+    assert.ok(result.built !== false && result.compiled !== false && !result.hasErrors, name);
+  }
 }

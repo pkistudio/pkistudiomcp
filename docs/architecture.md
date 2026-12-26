@@ -43,7 +43,7 @@ flowchart LR
 
 | Module | Responsibility | Primary dependencies |
 | --- | --- | --- |
-| `src/index.ts` | MCP server creation, registration of 28 tools and three prompts, Zod input schemas, and stdio startup | MCP SDK, Zod, all adapters |
+| `src/index.ts` | MCP server creation, registration of 53 tools and three prompts, Zod input schemas, and stdio startup | MCP SDK, Zod, all adapters |
 | `src/http.ts` | HTTP configuration, routing, optional Bearer authentication, CORS, health endpoints, and Streamable HTTP connection | MCP SDK, `src/index.ts` |
 | `src/pkistudio.ts` | ASN.1 parsing, summaries and node operations, OID conversion and resolution, and shared byte conversion | `@pkistudio/dereditor` |
 | `src/certificates.ts` | Certificate response serialization and explicit, filtered retrieval | `src/certificate-tree.ts`, `src/safe-fetch.ts` |
@@ -52,6 +52,11 @@ flowchart LR
 | `src/key-material.ts` | Key recognition, generation and matching; CSR and self-signed certificate generation; PKCS#12 input/output | `@pkistudio/keygadgets` |
 | `src/asn1-builder.ts` | ASN.1 definition parsing, schema/instance validation, and DER generation | `@pkistudio/derbuilder` |
 | `src/asn1-defsifter.ts` | ASN.1 type candidate scoring and PKI profile filtering | `@pkistudio/asn1resolver` |
+| `src/wire.ts`, `src/oid.ts`, `src/asn1-editor.ts` | Binary formats, lossless OID arcs, tree edits and reconstruction | DerEditor, Radar |
+| `src/key-tools.ts`, `src/x509.ts` | DNs, key identification, PEM, CRL and local issuer validation | Key Gadgets, X.509 Gadgets, PKIjs |
+| `src/builder-tools.ts` | Bundle loading, typed encoding, examples and resaving | DER Builder |
+| `src/radar-input.ts`, `src/radar-scan.ts`, `src/radar-tools.ts` | Discovery, ranges, streaming reports, schema checks, inference and comparison | ASN.1 Radar |
+| `src/radar-cli.ts` | Separate local executable for file and stdin workflows | Pinned Radar CLI |
 | `src/safe-fetch.ts` | HTTP(S) retrieval, destination and port restrictions, DNS result pinning, and redirect, size, and time limits | Node.js HTTP/DNS APIs |
 
 The TypeScript build resolves extensionless imports in the family libraries' declarations with bundler resolution. The emitted code is plain ESM for Node. Local imports use explicit `.js` paths and the stdio test runs the compiled entry point.
@@ -65,7 +70,7 @@ Dependencies flow in one direction from the MCP boundary to domain adapters and 
 ### 4.1 stdio
 
 1. The `pkistudiomcp` command starts `dist/index.js`.
-2. The OID name dictionary is loaded lazily and cached in the process.
+2. The OID name dictionary is loaded before connecting to stdio.
 3. `createPkiStudioMcpServer()` registers tools and prompts.
 4. The server connects to `StdioServerTransport`.
 5. The MCP SDK dispatches requests received over standard input/output to tool handlers.
@@ -138,12 +143,12 @@ Resources are fetched sequentially in plan order. Retrieved certificates, CRLs, 
 - Binary output uses `hex` or `base64`, with defaults defined by each tool.
 - Tool results are returned as an indented JSON string in a single MCP `text` content item.
 - Certificate document timestamps are returned as ISO 8601 strings.
-- The OID name dictionary is loaded from `oids.json` in `@pkistudio/dereditor` on first use and reused within the process. If loading fails, the implementation falls back to an empty dictionary.
+- DerEditor provides the bundled OID dictionary. Optional `PKISTUDIOMCP_OID_NAMES_PATH` additions load at startup. Invalid operator configuration prevents startup. Per-request overrides stay local to a call.
 
 ## 7. State and Concurrency
 
-- No database, file persistence, or external cache is used.
-- The only application state is the in-process OID name dictionary cache.
+- MCP requests use no database or persistent cache. The separate Radar CLI writes files only when invoked with output options.
+- The dictionary and library caches contain no request data. Reusable documents, nodes, bundles and definitions travel as inputs to the next call.
 - stdio uses one MCP server for the lifetime of the process.
 - HTTP creates a new MCP server for every request.
 - Certificate network resources are fetched sequentially within a single tool call.

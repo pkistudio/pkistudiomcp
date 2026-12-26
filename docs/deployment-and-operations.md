@@ -2,18 +2,19 @@
 
 ## 1. Runtime Requirements
 
-- Node.js 20 or later
+- Node.js 24 or later
 - npm package: `@pkistudio/pkistudiomcp`
 - Node.js runs the emitted ES modules. TypeScript uses bundler resolution for dependency declarations.
 - TypeScript output target: ES2022
 - No persistent volume, database, or external cache required
 
-The package exposes two CLIs.
+The package exposes three CLIs.
 
 | CLI | Entry point | Transport |
 | --- | --- | --- |
 | `pkistudiomcp` | `dist/index.js` | stdio |
 | `pkistudiomcp-http` | `dist/http.js` | Streamable HTTP |
+| `pkistudiomcp-radar` | `dist/radar-cli.js` | Local files or stdin, independent of MCP |
 
 ## 2. stdio Deployment
 
@@ -53,6 +54,7 @@ On `SIGINT` or `SIGTERM`, the process stops accepting new connections, closes th
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `PKISTUDIOMCP_OID_NAMES_PATH` | Unset | Optional operator-managed JSON dictionary loaded on both MCP transports at startup |
 | `PKISTUDIOMCP_HTTP_HOST` | `127.0.0.1` | Bind address |
 | `PKISTUDIOMCP_HTTP_PORT` | `3000` | Port from 1 through 65535 |
 | `PKISTUDIOMCP_HTTP_PATH` | `/mcp` | MCP endpoint; leading and trailing slashes are normalized |
@@ -70,7 +72,8 @@ When exposing HTTP beyond localhost, configure Bearer authentication, restrictiv
 ## 4. Docker Deployment
 
 ```sh
-docker run --rm -p 3000:3000 pkistudio/pkistudiomcp:0.7.2
+docker build -t pkistudiomcp:local .
+docker run --rm -p 3000:3000 pkistudiomcp:local
 ```
 
 The Docker image uses a multi-stage build.
@@ -84,7 +87,7 @@ The Docker image uses a multi-stage build.
 The default Docker command starts the HTTP server. Override it to use stdio:
 
 ```sh
-docker run --rm -i pkistudio/pkistudiomcp:0.7.2 node dist/index.js
+docker run --rm -i pkistudiomcp:local node dist/index.js
 ```
 
 Pin a version tag instead of `latest` when reproducibility matters.
@@ -108,13 +111,13 @@ Do not send private keys, production or internal certificates, sensitive PFX fil
 
 ```mermaid
 flowchart LR
-    Change["PR / main push"] --> Matrix["Node.js 20 / 22 / 24"]
+    Change["PR / main push"] --> Matrix["Node.js 24 / 26"]
     Matrix --> Install["npm ci"]
     Install --> Test["npm run test"]
     Test --> Pack["npm pack --dry-run"]
 ```
 
-`npm run test` compiles TypeScript, checks the generated stdio entry point syntax, and runs smoke tests.
+`npm run test` compiles TypeScript, checks the generated stdio entry point syntax, and runs adapter, stdio, HTTP and Radar CLI tests.
 
 ## 7. Release and Distribution
 

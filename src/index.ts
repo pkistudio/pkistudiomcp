@@ -4,13 +4,14 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
+import { jsonToolResult, oidOptions, rangeOptions, inputFormat, outputEncoding } from "./wire.js";
+import { registerX509Tools } from "./x509.js";
+import { registerKeyTools } from "./key-tools.js";
+import { registerBuilderTools } from "./builder-tools.js";
+import { registerRadarTools } from "./radar-tools.js";
+import { registerEditorTools } from "./asn1-editor.js";
 
-import {
-  listAsn1DefinitionSifterFeatures,
-  profileNames,
-  siftAsn1DefinitionCandidates,
-  siftPkiAsn1DefinitionCandidates,
-} from "./asn1-defsifter.js";
+import { registerResolverTools, registerSifterTools } from "./asn1-defsifter.js";
 import {
   createAsn1Instance,
   listAsn1BuilderFeatures,
@@ -25,6 +26,7 @@ import {
 import {
   certificateMatchesKey,
   createCsr,
+  defaultKeyUsages,
   createSelfSignedCertificate,
   generateKeyPair,
   listSupportedKeyAlgorithms,
@@ -46,31 +48,32 @@ import {
   summarizeAsn1,
 } from "./pkistudio.js";
 
-const inputFormatSchema = z
-  .enum(["auto", "der", "ber", "pem", "base64", "headerless-pem", "hex"])
-  .default("auto")
-  .describe("Input format. Use auto to detect PEM, HEX, base64, DER, or BER.");
-
-const optionalInputFormatSchema = z
-  .enum(["auto", "der", "ber", "pem", "base64", "headerless-pem", "hex"])
-  .optional()
-  .describe("Input format. Defaults to auto detection.");
+const inputFormatSchema = inputFormat.default("auto");
+const optionalInputFormatSchema = inputFormat.optional();
+const readOptions = { ...rangeOptions, ...oidOptions };
 
 const asn1InputSchema = {
+  ...readOptions,
+  flat: z.boolean().optional().describe("List nodes in depth-first order."),
+  includeTreeText: z.boolean().optional().describe("Include a text tree with value hex dumps."),
   data: z.string().min(1).describe("ASN.1 input as PEM, HEX, base64, DER base64, or text."),
   format: inputFormatSchema,
   maxDepth: z.number().int().min(0).optional().describe("Maximum child depth to include."),
   includeRawValue: z.boolean().optional().describe("Include raw primitive value hex."),
   includeHexPreview: z.boolean().optional().describe("Include compact hex previews for primitive values."),
-  hexPreviewLength: z.number().int().min(1).max(4096).optional().describe("Maximum hex preview length."),
+  hexPreviewLength: z.number().int().nonnegative().optional().describe("Preview length in bytes. Use 0 to omit the preview."),
 };
 
-const outputEncodingSchema = z.enum(["hex", "base64"]).default("hex").describe("Output encoding for DER or value bytes.");
-const optionalOutputEncodingSchema = z.enum(["hex", "base64"]).optional().describe("Output encoding for returned bytes.");
+const outputEncodingSchema = outputEncoding.default("hex");
+const optionalOutputEncodingSchema = outputEncoding.optional();
 const asn1BuilderSchemaModelSchema = z.record(z.string(), z.unknown()).optional().describe("DER Builder Schema Model JSON. Provide this or definition.");
 const asn1BuilderDefinitionSchema = z.string().min(1).optional().describe("Supported ASN.1 definition subset text. Provide this or schema.");
 const asn1BuilderTypeNameSchema = z.string().min(1).describe("Defined ASN.1 type name to validate or build.");
-const asn1DefinitionSifterProfileSchema = z.enum(profileNames);
+const signingSubjectSchema = {
+  subjectDn: z.string().min(1).optional().describe("Subject DN as text, e.g. CN=example.com, O=Example, C=JP. Omit if using subjectBytes."),
+  subjectBytes: z.string().min(1).optional().describe("Existing DER RDNSequence. Provide exactly one of subjectDn or subjectBytes."),
+  subjectFormat: optionalInputFormatSchema,
+};
 const hashAlgorithmSchema = z.enum(["SHA-256", "SHA-384", "SHA-512"]).default("SHA-256").describe("Hash algorithm for signing.");
 const keyAlgorithmSchema = z.enum([
   "rsassa-pkcs1-v1_5-2048",
@@ -109,7 +112,7 @@ const certificateNetworkResourceKindSchema = z.enum(["ocsp", "ca-issuers", "crl"
 export function createPkiStudioMcpServer(): McpServer {
   const server = new McpServer({
     name: "@pkistudio/pkistudiomcp",
-    version: "0.7.3",
+    version: "0.8.0-family.0",
   });
 
 registerPkiStudioPrompts(server);
@@ -132,6 +135,7 @@ server.registerTool(
     inputSchema: {
       data: asn1InputSchema.data,
       format: inputFormatSchema,
+      ...readOptions,
       maxTopLevelNodes: z.number().int().min(1).max(100).default(10),
     },
   },
@@ -144,12 +148,8 @@ server.registerTool(
     title: "Describe ASN.1 Node",
     description: "Describe a parsed ASN.1 node by node id.",
     inputSchema: {
-      data: asn1InputSchema.data,
+      ...asn1InputSchema,
       nodeId: z.string().min(1).describe("Node id from parse_asn1 output."),
-      format: inputFormatSchema,
-      includeRawValue: z.boolean().optional().describe("Include raw primitive value hex."),
-      includeHexPreview: z.boolean().optional().describe("Include compact hex preview for primitive values."),
-      hexPreviewLength: z.number().int().min(1).max(4096).optional().describe("Maximum hex preview length."),
     },
   },
   async (input) => jsonToolResult(describeNode(input)),
@@ -161,6 +161,7 @@ server.registerTool(
     title: "Extract ASN.1 Node",
     description: "Extract a parsed ASN.1 node and its subtree by node id as DER bytes.",
     inputSchema: {
+      ...readOptions,
       data: asn1InputSchema.data,
       nodeId: z.string().min(1).describe("Node id from parse_asn1 output."),
       format: inputFormatSchema,
@@ -176,6 +177,7 @@ server.registerTool(
     title: "Normalize ASN.1 Input",
     description: "Decode DER, BER, PEM, HEX, or base64 input and return round-trip re-encoded ASN.1 bytes.",
     inputSchema: {
+      ...rangeOptions,
       data: asn1InputSchema.data,
       format: inputFormatSchema,
       encoding: outputEncodingSchema,
@@ -190,6 +192,7 @@ server.registerTool(
     title: "ASN.1 Node Value",
     description: "Return the decoded display value and raw value bytes for one parsed ASN.1 node.",
     inputSchema: {
+      ...readOptions,
       data: asn1InputSchema.data,
       nodeId: z.string().min(1).describe("Node id from parse_asn1 output."),
       format: inputFormatSchema,
@@ -217,6 +220,7 @@ server.registerTool(
     title: "Decode OID Value",
     description: "Decode ASN.1 OBJECT IDENTIFIER value bytes into dotted object identifier text.",
     inputSchema: {
+      ...oidOptions,
       value: z.string().min(1).describe("ASN.1 OBJECT IDENTIFIER value bytes as HEX or base64."),
       encoding: outputEncodingSchema,
     },
@@ -230,10 +234,11 @@ server.registerTool(
     title: "Resolve OID",
     description: "Resolve an object identifier using the OID names bundled with DerEditor.",
     inputSchema: {
+      ...oidOptions,
       oid: z.string().regex(/^\d+(?:\.\d+)+$/).describe("Object identifier, for example 1.2.840.113549.1.1.11."),
     },
   },
-  async ({ oid }) => jsonToolResult(resolveOid(oid)),
+  async (input) => jsonToolResult(resolveOid(input.oid, input.oidNames, input.useBuiltInOidNames)),
 );
 
 server.registerTool(
@@ -303,62 +308,7 @@ server.registerTool(
   async () => jsonToolResult(listAsn1BuilderFeatures()),
 );
 
-server.registerTool(
-  "sift_asn1_definition_candidates",
-  {
-    title: "Sift ASN.1 Definition Candidates",
-    description: "Rank ASN.1 definition candidates for ASN.1 data using custom ASN.1 definitions or the built-in PKI component corpus.",
-    inputSchema: {
-      data: asn1InputSchema.data,
-      format: inputFormatSchema,
-      definition: z.string().min(1).optional().describe("Optional supported ASN.1 definition text for a custom corpus."),
-      definitions: z.array(z.string().min(1)).optional().describe("Optional supported ASN.1 definition texts for a custom corpus."),
-      maxResults: z.number().int().min(1).max(100).default(10),
-      minScore: z.number().min(0).max(1).optional().describe("Suppress candidates below this score."),
-      includeTypes: z.array(z.string().min(1)).optional().describe("Limit matching to local or qualified ASN.1 type names."),
-      excludeTypes: z.array(z.string().min(1)).optional().describe("Exclude local or qualified ASN.1 type names."),
-      includeNodes: z.boolean().default(false).describe("Include parsed TLV nodes in the report."),
-      includeSubtrees: z.boolean().default(false).describe("Include bounded candidate reports for child TLV nodes."),
-      includeEmptySubtrees: z.boolean().default(false).describe("Include subtree reports even when no candidates are found."),
-      maxSubtreeDepth: z.number().int().min(0).max(16).default(3),
-      maxSubtreeReports: z.number().int().min(1).max(200).default(20),
-    },
-  },
-  async (input) => jsonToolResult(await siftAsn1DefinitionCandidates(input)),
-);
-
-server.registerTool(
-  "sift_pki_asn1_definition_candidates",
-  {
-    title: "Sift PKI ASN.1 Definition Candidates",
-    description: "Rank PKI ASN.1 definition candidates using the built-in ASN.1 Resolver PKI corpus and optional profile filters.",
-    inputSchema: {
-      data: asn1InputSchema.data,
-      format: inputFormatSchema,
-      profiles: z.array(asn1DefinitionSifterProfileSchema).optional().describe("Optional PKI profiles used to limit matching."),
-      maxResults: z.number().int().min(1).max(100).default(10),
-      minScore: z.number().min(0).max(1).optional().describe("Suppress candidates below this score."),
-      includeTypes: z.array(z.string().min(1)).optional().describe("Additional local or qualified ASN.1 type names to include."),
-      excludeTypes: z.array(z.string().min(1)).optional().describe("Exclude local or qualified ASN.1 type names."),
-      includeNodes: z.boolean().default(false).describe("Include parsed TLV nodes in the report."),
-      includeSubtrees: z.boolean().default(false).describe("Include bounded candidate reports for child TLV nodes."),
-      includeEmptySubtrees: z.boolean().default(false).describe("Include subtree reports even when no candidates are found."),
-      maxSubtreeDepth: z.number().int().min(0).max(16).default(3),
-      maxSubtreeReports: z.number().int().min(1).max(200).default(20),
-    },
-  },
-  async (input) => jsonToolResult(await siftPkiAsn1DefinitionCandidates(input)),
-);
-
-server.registerTool(
-  "list_asn1_definition_sifter_features",
-  {
-    title: "List ASN.1 Resolver Features",
-    description: "List ASN.1 Resolver tool scope, PKI profiles, and candidate report options.",
-    inputSchema: {},
-  },
-  async () => jsonToolResult(listAsn1DefinitionSifterFeatures()),
-);
+registerSifterTools(server);
 
 server.registerTool(
   "recognize_key_material",
@@ -478,7 +428,7 @@ server.registerTool(
       privateKeyFormat: optionalInputFormatSchema,
       publicKey: z.string().min(1).describe("SPKI public key as DER, PEM, HEX, or base64 text."),
       publicKeyFormat: optionalInputFormatSchema,
-      subjectDn: z.string().min(1).describe("Subject DN, for example CN=example.com, O=Example, C=JP."),
+      ...signingSubjectSchema,
       hashAlgorithm: hashAlgorithmSchema,
       encoding: outputEncodingSchema,
     },
@@ -496,10 +446,10 @@ server.registerTool(
       privateKeyFormat: optionalInputFormatSchema,
       publicKey: z.string().min(1).describe("SPKI public key as DER, PEM, HEX, or base64 text."),
       publicKeyFormat: optionalInputFormatSchema,
-      subjectDn: z.string().min(1).describe("Subject DN, for example CN=example.com, O=Example, C=JP."),
+      ...signingSubjectSchema,
       hashAlgorithm: hashAlgorithmSchema,
       validityDays: z.number().int().min(1).max(36500).default(365).describe("Certificate validity period in days."),
-      keyUsages: z.array(certificateKeyUsageSchema).default(["digitalSignature", "keyCertSign", "cRLSign"]),
+      keyUsages: z.array(certificateKeyUsageSchema).default(certificateKeyUsageSchema.array().parse(defaultKeyUsages)),
       encoding: outputEncodingSchema,
     },
   },
@@ -542,6 +492,12 @@ server.registerTool(
   async (input) => jsonToolResult(await writePkcs12(input)),
 );
 
+  registerEditorTools(server);
+  registerX509Tools(server);
+  registerKeyTools(server);
+  registerBuilderTools(server);
+  registerResolverTools(server);
+  registerRadarTools(server);
   return server;
 }
 
@@ -630,17 +586,6 @@ async function main(): Promise<void> {
   loadOidNames();
   const server = createPkiStudioMcpServer();
   await server.connect(new StdioServerTransport());
-}
-
-function jsonToolResult(value: unknown) {
-  return {
-    content: [
-      {
-        type: "text" as const,
-        text: JSON.stringify(value, null, 2),
-      },
-    ],
-  };
 }
 
 // npm invokes the package through a .bin symlink on Unix. Node resolves the module URL.

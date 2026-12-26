@@ -82,6 +82,12 @@ This layer is one part of defense in depth. Shared and production deployments sh
 - The caller is responsible for storage, access permissions, and secure deletion of generated artifacts.
 - Unless the user explicitly asks for exported material, an AI assistant should not repeat private key bytes in its final response.
 
+### Family input and disclosure
+
+The local Radar executable accepts filesystem paths. MCP tools take data, labels, gaps and offsets. A client cannot select a server file or HTTP URL for discovery, schema compilation, extraction or OID loading. Only an operator can supply the startup dictionary path. All clients can enumerate that dictionary.
+
+Byte extraction, BER logical values, raw node views, tree dumps, extended PEM conversion, bundles and TLV nodes can reveal input contents. Comparison text still includes revoked serials. Discovery notifications carry metadata. Treat schemas, evidence and reports as potentially sensitive. Supply trusted definitions and configure upstream limits for request size, CPU, concurrency and response volume. Radar scan limits apply to discovery and do not bound other tools.
+
 ## 8. Public Demo Environment
 
 The Azure Container Apps endpoint documented in the Wiki is intended only for demonstrations and smoke tests.

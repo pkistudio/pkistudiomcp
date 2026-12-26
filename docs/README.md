@@ -4,11 +4,9 @@ This directory contains design documentation for maintaining and extending the c
 
 ## Baseline
 
-- Package: `@pkistudio/pkistudiomcp` 0.7.2
+- Package: `@pkistudio/pkistudiomcp` 0.8.0-family.0
 - Repository: `pkistudio/pkistudiomcp`
-- Code baseline: `9a345e8da12fa3d04a1134f80b8d808cfe345a42`
-- Documentation date: 2026-08-22
-- Runtime: Node.js 20 or later
+- Runtime: Node.js 24 or later
 
 These documents describe the current, as-is design rather than a future target architecture.
 
@@ -16,6 +14,8 @@ These documents describe the current, as-is design rather than a future target a
 
 | Document | Scope |
 | --- | --- |
+| [family-tools.md](family-tools.md) | Examples and operational limits for the Family adapters (Japanese) |
+| [family-coverage.md](family-coverage.md) | The 70 audit IDs, tools and checks (Japanese) |
 | [architecture.md](architecture.md) | System boundaries, components, dependencies, and major data flows |
 | [interface-design.md](interface-design.md) | MCP transports, tools, prompts, and input/output conventions |
 | [security-design.md](security-design.md) | Trust boundaries, sensitive data, HTTP controls, and SSRF protections for external retrieval |
@@ -36,7 +36,7 @@ These documents describe the current, as-is design rather than a future target a
 This documentation is based on:
 
 1. The current implementation in `src/`, `package.json`, `Dockerfile`, and `.github/workflows/`
-2. Executable behavior in `scripts/smoke-test.mjs`
+2. Executable behavior in the adapter, stdio, HTTP and CLI tests under `scripts/`
 3. User and operational guidance in the README and GitHub Wiki
 
 If these sources disagree about runtime behavior, the code and tests take precedence. Public usage guidance must remain consistent with the README and Wiki as well. When the design changes, review the relevant code, tests, this directory, and README/Wiki together.
