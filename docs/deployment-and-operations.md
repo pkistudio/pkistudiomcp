@@ -21,7 +21,7 @@ The package exposes three CLIs.
 This is the recommended local execution mode.
 
 ```sh
-npx -y @pkistudio/pkistudiomcp@0.8.0-family.0
+npx -y @pkistudio/pkistudiomcp@0.8.0
 ```
 
 For a local checkout, build first and configure the MCP client with an absolute path.
@@ -37,7 +37,7 @@ Because stdio uses standard input/output for the MCP protocol, ordinary logs go 
 ## 3. HTTP Deployment
 
 ```sh
-npx -y --package @pkistudio/pkistudiomcp@0.8.0-family.0 pkistudiomcp-http
+npx -y --package @pkistudio/pkistudiomcp@0.8.0 pkistudiomcp-http
 ```
 
 The default URLs are:
@@ -132,7 +132,7 @@ flowchart LR
 
 - The same `vX.Y.Z` tag starts `publish-docker.yml`.
 - The workflow builds `linux/amd64` and `linux/arm64` images.
-- It publishes the exact version tag, for example `pkistudio/pkistudiomcp:0.8.0-family.0`. Only stable versions update `pkistudio/pkistudiomcp:latest`.
+- It publishes the exact version tag, for example `pkistudio/pkistudiomcp:0.8.0`. Only stable versions update `pkistudio/pkistudiomcp:latest`.
 
 ### 7.3 Azure Container Apps
 
@@ -158,7 +158,7 @@ At release time, keep at least the following values aligned to the same `X.Y.Z` 
 - Current-version examples in README, Wiki, and these design documents
 - Docker examples that use a fixed version
 
-Tags use the `vX.Y.Z` format, including the full prerelease suffix when present (for example `v0.8.0-family.0`). Keep the package and CLI names as `@pkistudio/pkistudiomcp` and `pkistudiomcp`, respectively.
+Stable release tags use the `vX.Y.Z` format (for example `v0.8.0`). For prereleases, append the full prerelease suffix from `package.json`. Keep the package and CLI names as `@pkistudio/pkistudiomcp` and `pkistudiomcp`, respectively.
 
 ## 9. Observability and Incident Response
 

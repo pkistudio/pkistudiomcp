@@ -9,7 +9,7 @@ The same MCP server definition is exposed through two transports.
 | stdio | `pkistudiomcp` | Local VS Code, GitHub Copilot, Claude Desktop, and similar clients |
 | Streamable HTTP | `pkistudiomcp-http` | Containers, local HTTP, and managed remote deployments |
 
-The MCP server identifies itself as `@pkistudio/pkistudiomcp`, currently at version `0.8.0-family.0`. Every tool result is returned as a JSON string in MCP text content.
+The MCP server identifies itself as `@pkistudio/pkistudiomcp`, currently at version `0.8.0`. Every tool result is returned as a JSON string in MCP text content.
 
 ## 2. Common Input and Output Conventions
 

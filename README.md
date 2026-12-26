@@ -6,7 +6,7 @@ Documentation: https://github.com/pkistudio/pkistudiomcp/wiki
 
 Maintainer-facing design documentation: [docs/README.md](https://github.com/pkistudio/pkistudiomcp/blob/main/docs/README.md)
 
-The **0.8.0-family.0** prerelease requires Node.js 24 or later for ASN.1 Radar. The examples below pin this version. Use the npm `next` tag to follow prereleases. The npm and Docker `latest` tags track stable releases.
+PKI Studio MCP **0.8.0** requires Node.js 24 or later for ASN.1 Radar. The examples below pin this version. Use `@pkistudio/pkistudiomcp@latest` on npm or `pkistudio/pkistudiomcp:latest` on Docker Hub to follow stable releases.
 
 The server exposes 53 tools and three prompts. See [Family examples (日本語)](docs/family-tools.md) and the [70-item coverage table](docs/family-coverage.md).
 
@@ -72,19 +72,19 @@ Use `tools/list` to discover the complete schemas. Radar analyzes structure. Che
 Run the stdio MCP server from npm:
 
 ```sh
-npx -y @pkistudio/pkistudiomcp@0.8.0-family.0
+npx -y @pkistudio/pkistudiomcp@0.8.0
 ```
 
 Run the Streamable HTTP MCP server from npm:
 
 ```sh
-npx -y --package @pkistudio/pkistudiomcp@0.8.0-family.0 pkistudiomcp-http
+npx -y --package @pkistudio/pkistudiomcp@0.8.0 pkistudiomcp-http
 ```
 
 Show the standalone ASN.1 Radar CLI options:
 
 ```sh
-npx -y --package @pkistudio/pkistudiomcp@0.8.0-family.0 pkistudiomcp-radar --help
+npx -y --package @pkistudio/pkistudiomcp@0.8.0 pkistudiomcp-radar --help
 ```
 
 Package commands:
@@ -103,7 +103,7 @@ VS Code / GitHub Copilot `.vscode/mcp.json`:
     "pkistudio": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@pkistudio/pkistudiomcp@0.8.0-family.0"]
+      "args": ["-y", "@pkistudio/pkistudiomcp@0.8.0"]
     }
   }
 }
@@ -116,7 +116,7 @@ Claude Desktop configuration:
   "mcpServers": {
     "pkistudio": {
       "command": "npx",
-      "args": ["-y", "@pkistudio/pkistudiomcp@0.8.0-family.0"]
+      "args": ["-y", "@pkistudio/pkistudiomcp@0.8.0"]
     }
   }
 }
@@ -126,10 +126,10 @@ After configuring your client, try one of the prompts in [What Can I Ask?](#what
 
 ## Docker
 
-Start the Family prerelease on the loopback interface:
+Start the HTTP server on the loopback interface:
 
 ```sh
-docker run --rm -p 127.0.0.1:3000:3000 pkistudio/pkistudiomcp:0.8.0-family.0
+docker run --rm -p 127.0.0.1:3000:3000 pkistudio/pkistudiomcp:0.8.0
 ```
 
 The Docker image starts the Streamable HTTP server by default. The MCP endpoint is `http://127.0.0.1:3000/mcp`, and health checks are available at `http://127.0.0.1:3000/healthz` and `http://127.0.0.1:3000/readyz`.
@@ -172,7 +172,7 @@ For standard checks, MCP smoke coverage, package preview, local Wiki clone conve
 
 ## PKI Studio Family Dependencies
 
-Starting with 0.7.3, the npm package and Docker image use the current PKI Studio libraries. The existing CLI names, HTTP endpoint, tool names (including `sift_*`), and prompt names are unchanged. ASN.1 Resolver may rank candidates differently. Certificate details can use updated display names.
+The npm package and Docker image include ASN.1 Radar alongside the other PKI Studio libraries. The existing CLI names, HTTP endpoint, tool names (including `sift_*`), and prompt names are unchanged. ASN.1 Resolver may rank candidates differently. Certificate details can use updated display names.
 
 Certificate parsing stays local. The MCP adapter reads the original extension bytes to build retrieval plans. Only `fetch_certificate_network_resources` sends requests, subject to the existing destination and size limits. OCSP plans without request bytes are skipped.
 

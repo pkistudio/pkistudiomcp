@@ -4,7 +4,7 @@ This directory contains design documentation for maintaining and extending the c
 
 ## Baseline
 
-- Package: `@pkistudio/pkistudiomcp` 0.8.0-family.0
+- Package: `@pkistudio/pkistudiomcp` 0.8.0
 - Repository: `pkistudio/pkistudiomcp`
 - Runtime: Node.js 24 or later
 
