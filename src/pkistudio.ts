@@ -1,222 +1,218 @@
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import derEditor, { type InputFormat, type ParseOptions, type SerializedNode } from "@pkistudio/dereditor/core";
+import { readFileSync } from "node:fs";
+import derEditor, {
+  type InputFormat, type ParseOptions, type DerEditorParsedNode, type SerializedNode,
+} from "@pkistudio/dereditor/core";
+import oidResolver from "@pkistudio/dereditor/oid-resolver";
+
+import { encodeOidBytes, oidFromBytes } from "./oid.js";
+import { base64Bytes, hexBytes, oidNames } from "./wire.js";
 
 type OutputEncoding = "hex" | "base64";
 
-type Asn1Input = ParseOptions & {
+export type Asn1Input = ParseOptions & {
   data: string;
+  offset?: number;
+  end?: number;
+  flat?: boolean;
+  includeTreeText?: boolean;
 };
 
-type SummaryInput = {
-  data: string;
-  format?: InputFormat;
-  maxTopLevelNodes?: number;
-};
+type NodeInput = Asn1Input & { nodeId: string; encoding?: OutputEncoding };
 
-type DescribeNodeInput = ParseOptions & {
-  data: string;
-  nodeId: string;
-};
+let startupNames: Readonly<Record<string, string>> | undefined;
 
-type NodeInput = {
-  data: string;
-  nodeId: string;
-  format?: InputFormat;
-  encoding?: OutputEncoding;
-};
-
-type NormalizeInput = {
-  data: string;
-  format?: InputFormat;
-  encoding?: OutputEncoding;
-};
-
-type DecodeOidInput = {
-  value: string;
-  encoding?: OutputEncoding;
-};
-
-const require = createRequire(import.meta.url);
-
-let oidNames: Record<string, string> | undefined;
-
-export function loadOidNames(): Record<string, string> {
-  if (oidNames) return oidNames;
-
-  try {
-    const corePath = require.resolve("@pkistudio/dereditor/core");
-    oidNames = require(join(dirname(corePath), "oids.json")) as Record<string, string>;
-  } catch {
-    oidNames = {};
+export function loadOidNames(extra?: Record<string, string>, useBuiltIn = true): Readonly<Record<string, string>> {
+  // Only the process operator can choose a local file. A request can supply
+  // a dictionary, but never a path, URL, or executable callback.
+  if (!startupNames) {
+    const path = process.env.PKISTUDIOMCP_OID_NAMES_PATH;
+    startupNames = path ? oidResolver.create(oidNames.parse(JSON.parse(readFileSync(path, "utf8")))).names : oidResolver.names;
   }
+  const base = useBuiltIn ? startupNames : {};
+  return extra ? { ...base, ...extra } : base;
+}
 
-  return oidNames;
+export function decodeInputBytes(data: string, format?: InputFormat) {
+  if (format === "hex") return { format: "HEX", bytes: hexBytes(data) };
+  if (format === "base64" || format === "headerless-pem") return { format: "headerless PEM", bytes: base64Bytes(data) };
+  if (format && format !== "auto") return derEditor.decodeInput(data, { format });
+  // Preserve the original detector when it succeeds, including ambiguous
+  // inputs. Its auto mode expects a complete ASN.1 document. Ranges and
+  // Radar-style input can also contain surrounding bytes or omit padding.
+  try {
+    return derEditor.decodeInput(data, { format: "auto" });
+  } catch (error) {
+    if (/^(?:0x|[a-f0-9\s,:-])+$/i.test(data)) return { format: "HEX", bytes: hexBytes(data) };
+    if (/^[a-z0-9+/=\s]+$/i.test(data)) return { format: "headerless PEM", bytes: base64Bytes(data) };
+    throw error;
+  }
+}
+
+export function readAsn1Document(input: Asn1Input) {
+  const { format, bytes } = decodeInputBytes(input.data, input.format);
+  const start = input.offset ?? 0;
+  const end = input.end ?? bytes.length;
+  if (start < 0 || end <= start || end > bytes.length) throw new Error("Invalid ASN.1 byte range.");
+  // Retain physical coordinates instead of rebasing selected nodes to zero.
+  const nodes = derEditor.parseElements(bytes, start, end);
+  derEditor.flattenNodes(nodes).forEach((node, i) => { node.id = String(i + 1); });
+  const original = bytes.subarray(start, end);
+  const encodedBytes = derEditor.encodeNodes(nodes);
+  const roundTrip = Buffer.from(original).equals(encodedBytes);
+  if (input.validateRoundTrip !== false && !roundTrip) throw new Error("The re-encoded DER does not match the original data");
+  return { format, nodes, bytes: original, encodedBytes, roundTrip };
+}
+
+export function oidValue(node: DerEditorParsedNode) {
+  if (node.tagClass !== 0 || node.tagNumber !== 6 || node.constructed) return;
+  try {
+    return oidFromBytes(node.valueBytes);
+  } catch {
+    // A structural parse should still allow inspection of malformed bytes.
+    return "";
+  }
+}
+
+export function serializeNodes(nodes: DerEditorParsedNode[], input: ParseOptions = {}) {
+  const names = loadOidNames(input.oidNames, input.useBuiltInOidNames);
+  const result = derEditor.serializeTree(nodes, {
+    ...input, oidNames: names,
+    includeHexPreview: input.hexPreviewLength === 0 ? false : input.includeHexPreview,
+  });
+  function update(node: DerEditorParsedNode, view: SerializedNode) {
+    const oid = oidValue(node);
+    if (oid !== undefined) {
+      view.value = oid || "Invalid OBJECT IDENTIFIER";
+      delete view.oidName;
+      if (oid && names[oid]) view.oidName = names[oid];
+    }
+    view.children?.forEach((child, i) => update(node.children[i], child));
+  }
+  result.forEach((v, i) => update(nodes[i], v));
+  return result;
+}
+
+function flatten(nodes: SerializedNode[]): SerializedNode[] {
+  const out: SerializedNode[] = [];
+  function visit({ children, ...item }: SerializedNode) {
+    out.push(item);
+    children?.forEach(visit);
+  }
+  nodes.forEach(visit);
+  return out;
+}
+
+function treeText(nodes: SerializedNode[], raw: DerEditorParsedNode[]) {
+  const lines: string[] = [];
+  function walk(node: SerializedNode, source: DerEditorParsedNode, depth: number) {
+    const indent = "    ".repeat(depth);
+    const length = node.indefinite ? "indefinite" : node.length;
+    const value = node.constructed ? "" : " " + node.value + (node.oidName ? " (" + node.oidName + ")" : "");
+    lines.push(indent + node.tagName + " (" + length + ")" + value);
+    if (!node.constructed) {
+      const bytes = source.valueBytes;
+      for (let i = 0; i < bytes.length; i += 16) {
+        const chunk = bytes.subarray(i, i + 16);
+        const hex = Array.from(chunk, n => n.toString(16).padStart(2, "0")).join(" ");
+        const ascii = Array.from(chunk, n => n >= 32 && n < 127 ? String.fromCharCode(n) : ".").join("");
+        lines.push(indent + "    Hex:" + i.toString(16).padStart(6, "0") + "  " + hex.padEnd(47) + "  " + ascii);
+      }
+    }
+    node.children?.forEach((child, i) => walk(child, source.children[i], depth + 1));
+    if (node.childrenTruncated) lines.push(indent + "    … " + node.childrenTruncated + " children");
+    if (node.indefinite) lines.push(indent + "    EndOfContent");
+  }
+  nodes.forEach((node, i) => walk(node, raw[i], 0));
+  return lines.join("\n");
 }
 
 export function parseAsn1(input: Asn1Input) {
-  return derEditor.parseAsn1(input.data, withOidNames(input));
+  const doc = readAsn1Document(input);
+  const views = serializeNodes(doc.nodes, input);
+  return {
+    format: doc.format, length: doc.bytes.length,
+    nodes: input.flat ? flatten(views) : views,
+    ...(input.includeTreeText ? { treeText: treeText(views, doc.nodes) } : {}),
+    ...(input.validateRoundTrip === false ? { roundTrip: doc.roundTrip } : {}),
+  };
 }
 
-export function summarizeAsn1(input: SummaryInput) {
-  const document = derEditor.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
-  const nodes = derEditor.serializeTree(document.nodes, {
-    maxDepth: 1,
-    includeHexPreview: true,
-    hexPreviewLength: 96,
-    oidNames: loadOidNames(),
-  });
-  const flattened = flattenSerializedNodes(derEditor.serializeTree(document.nodes, { oidNames: loadOidNames() }));
-  const oidNodes = flattened
-    .filter((node) => node.tagName === "OBJECT IDENTIFIER")
-    .map((node) => ({ oid: node.value, name: node.oidName || resolveOid(node.value).name || "" }));
-  const tagCounts = countBy(flattened.map((node) => node.tagName));
-
+export function summarizeAsn1(input: Asn1Input & { maxTopLevelNodes?: number }) {
+  const doc = readAsn1Document(input);
+  const nodes = serializeNodes(doc.nodes, { maxDepth: 1, includeHexPreview: true, hexPreviewLength: 96, oidNames: input.oidNames, useBuiltInOidNames: input.useBuiltInOidNames });
+  const flat = flatten(serializeNodes(doc.nodes, { oidNames: input.oidNames, useBuiltInOidNames: input.useBuiltInOidNames }));
+  const tagCounts: Record<string, number> = {};
+  for (const node of flat) tagCounts[node.tagName] = (tagCounts[node.tagName] ?? 0) + 1;
   return {
-    format: document.format,
-    length: document.bytes.length,
-    topLevelNodeCount: document.nodes.length,
-    totalNodeCount: flattened.length,
-    tagCounts,
-    oids: oidNodes,
+    format: doc.format, length: doc.bytes.length,
+    topLevelNodeCount: doc.nodes.length, totalNodeCount: flat.length, tagCounts,
+    oids: flat.filter(node => node.tagName === "OBJECT IDENTIFIER").map(node => ({ oid: node.value, name: node.oidName ?? "" })),
     topLevelNodes: nodes.slice(0, input.maxTopLevelNodes ?? 10),
   };
 }
 
-export function describeNode(input: DescribeNodeInput) {
-  const document = derEditor.parseInput(input.data, withOidNames(input));
-  const node = derEditor.findNodeById(document.nodes, input.nodeId);
-  if (!node) {
-    throw new Error(`ASN.1 node not found: ${input.nodeId}`);
-  }
-
-  return derEditor.serializeNode(node, withOidNames(input));
+function selectNode(input: NodeInput) {
+  const doc = readAsn1Document(input);
+  const node = derEditor.findNodeById(doc.nodes, input.nodeId);
+  if (!node) throw new Error("ASN.1 node not found: " + input.nodeId);
+  return { node, doc };
 }
 
-export function extractAsn1Node(input: NodeInput) {
-  const document = derEditor.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
-  const node = derEditor.findNodeById(document.nodes, input.nodeId);
-  if (!node) {
-    throw new Error(`ASN.1 node not found: ${input.nodeId}`);
-  }
-
-  const bytes = derEditor.getNodeBytes(document.nodes, input.nodeId);
+export function describeNode(input: NodeInput) {
+  const { node } = selectNode(input);
+  const [view] = serializeNodes([node], input);
   return {
-    nodeId: input.nodeId,
-    sourceFormat: document.format,
-    length: bytes.length,
-    encoding: input.encoding ?? "hex",
-    data: encodeBytes(bytes, input.encoding),
-    node: derEditor.serializeNode(node, { maxDepth: 1, includeHexPreview: true, oidNames: loadOidNames() }),
+    ...view,
+    ...(input.flat ? { flatNodes: flatten([view]) } : {}),
+    ...(input.includeTreeText ? { treeText: treeText([view], [node]) } : {}),
   };
 }
 
-export function normalizeAsn1Input(input: NormalizeInput) {
-  const document = derEditor.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
-  const encodedBytes = derEditor.encodeNodes(document.nodes);
+export function extractAsn1Node(input: NodeInput) {
+  const { node, doc } = selectNode(input);
+  const bytes = derEditor.encodeNode(node);
   return {
-    sourceFormat: document.format,
-    length: document.bytes.length,
-    canonicalLength: encodedBytes.length,
-    roundTrip: bytesEqual(document.bytes, encodedBytes),
-    encoding: input.encoding ?? "hex",
-    data: encodeBytes(encodedBytes, input.encoding),
+    nodeId: input.nodeId, sourceFormat: doc.format, length: bytes.length,
+    encoding: input.encoding ?? "hex", data: encodeOutputBytes(bytes, input.encoding),
+    node: serializeNodes([node], { maxDepth: 1, includeHexPreview: true, oidNames: input.oidNames, useBuiltInOidNames: input.useBuiltInOidNames })[0],
+  };
+}
+
+export function normalizeAsn1Input(input: Asn1Input & { encoding?: OutputEncoding }) {
+  const doc = readAsn1Document(input);
+  return {
+    sourceFormat: doc.format, length: doc.bytes.length, canonicalLength: doc.encodedBytes.length,
+    roundTrip: doc.roundTrip, encoding: input.encoding ?? "hex",
+    data: encodeOutputBytes(doc.encodedBytes, input.encoding),
   };
 }
 
 export function getAsn1NodeValue(input: NodeInput) {
-  const document = derEditor.parseInput(input.data, { format: input.format, oidNames: loadOidNames() });
-  const node = derEditor.findNodeById(document.nodes, input.nodeId);
-  if (!node) {
-    throw new Error(`ASN.1 node not found: ${input.nodeId}`);
-  }
-
+  const { node, doc } = selectNode(input);
   const valueBytes = derEditor.getNodeValueBytes(node);
   return {
-    nodeId: input.nodeId,
-    sourceFormat: document.format,
-    tagName: derEditor.getTagName(node),
-    value: derEditor.describeValue(node),
-    valueLength: valueBytes.length,
-    encoding: input.encoding ?? "hex",
-    valueBytes: encodeBytes(valueBytes, input.encoding),
+    nodeId: input.nodeId, sourceFormat: doc.format, tagName: derEditor.getTagName(node),
+    value: oidValue(node) ?? derEditor.describeValue(node), valueLength: valueBytes.length,
+    encoding: input.encoding ?? "hex", valueBytes: encodeOutputBytes(valueBytes, input.encoding),
   };
 }
 
 export function encodeOidValue(oid: string) {
-  const bytes = derEditor.encodeOid(oid);
-  return {
-    oid,
-    valueHex: encodeBytes(bytes, "hex"),
-    valueBase64: encodeBytes(bytes, "base64"),
-  };
+  const bytes = encodeOidBytes(oid);
+  return { oid, valueHex: encodeOutputBytes(bytes), valueBase64: encodeOutputBytes(bytes, "base64") };
 }
 
-export function decodeOidValue(input: DecodeOidInput) {
-  const bytes = decodeBytes(input.value, input.encoding ?? "hex");
-  const oid = derEditor.decodeOid(bytes);
-  return {
-    oid,
-    valueHex: encodeBytes(bytes, "hex"),
-    name: resolveOid(oid).name,
-  };
+export function decodeOidValue(input: { value: string; encoding?: OutputEncoding; oidNames?: Record<string, string>; useBuiltInOidNames?: boolean }) {
+  const bytes = input.encoding === "base64" ? base64Bytes(input.value) : hexBytes(input.value);
+  const oid = oidFromBytes(bytes);
+  return { oid, valueHex: encodeOutputBytes(bytes), name: resolveOid(oid, input.oidNames, input.useBuiltInOidNames).name };
 }
 
-export function resolveOid(oid: string) {
-  const name = derEditor.resolveOid(oid, loadOidNames());
-  return {
-    oid,
-    name,
-    found: Boolean(name),
-  };
-}
-
-export function decodeInputBytes(data: string, format?: InputFormat) {
-  return derEditor.decodeInput(data, { format });
+export function resolveOid(oid: string, extra?: Record<string, string>, useBuiltIn = true) {
+  const name = loadOidNames(extra, useBuiltIn)[oid] ?? "";
+  return { oid, name, found: Boolean(name) };
 }
 
 export function encodeOutputBytes(bytes: Uint8Array, encoding: OutputEncoding = "hex"): string {
-  return encodeBytes(bytes, encoding);
-}
-
-function withOidNames<T extends ParseOptions>(options: T): T & { oidNames: Record<string, string> } {
-  return {
-    ...options,
-    oidNames: loadOidNames(),
-  };
-}
-
-function flattenSerializedNodes(nodes: SerializedNode[]): SerializedNode[] {
-  const flattened: SerializedNode[] = [];
-
-  for (const node of nodes) {
-    flattened.push(node);
-    if (node.children) flattened.push(...flattenSerializedNodes(node.children));
-  }
-
-  return flattened;
-}
-
-function countBy(values: string[]): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const value of values) counts[value] = (counts[value] || 0) + 1;
-  return counts;
-}
-
-function encodeBytes(bytes: Uint8Array, encoding: OutputEncoding = "hex"): string {
-  if (encoding === "base64") return derEditor.bytesToBase64(bytes);
-  return derEditor.toLowerHexString(bytes);
-}
-
-function decodeBytes(value: string, encoding: OutputEncoding): Uint8Array {
-  if (encoding === "base64") return derEditor.base64ToBytes(value);
-  return derEditor.hexToBytes(value);
-}
-
-function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
-  if (left.length !== right.length) return false;
-  for (let index = 0; index < left.length; index += 1) {
-    if (left[index] !== right[index]) return false;
-  }
-  return true;
+  return Buffer.from(bytes).toString(encoding);
 }

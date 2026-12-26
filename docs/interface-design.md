@@ -9,7 +9,7 @@ The same MCP server definition is exposed through two transports.
 | stdio | `pkistudiomcp` | Local VS Code, GitHub Copilot, Claude Desktop, and similar clients |
 | Streamable HTTP | `pkistudiomcp-http` | Containers, local HTTP, and managed remote deployments |
 
-The MCP server identifies itself as `@pkistudio/pkistudiomcp`, currently at version `0.7.2`. Every tool result is returned as a JSON string in MCP text content.
+The MCP server identifies itself as `@pkistudio/pkistudiomcp`, currently at version `0.8.0`. Every tool result is returned as a JSON string in MCP text content.
 
 ## 2. Common Input and Output Conventions
 
@@ -40,7 +40,7 @@ Input schema violations become MCP SDK tool-input errors. Exceptions thrown by d
 
 ## 3. Tool Catalog
 
-The current implementation registers 28 tools.
+The current implementation registers 53 tools. See [Family tools](family-tools.md) for annotated examples and [Family coverage](family-coverage.md) for mappings to the audit.
 
 | Category | Tool | Primary purpose | External network |
 | --- | --- | --- | --- |
@@ -72,6 +72,31 @@ The current implementation registers 28 tools.
 | CSR/certificates | `create_self_signed_certificate` | Generate a self-signed X.509 certificate | No |
 | PKCS#12 | `read_pkcs12` | Read keys and certificates from PFX | No |
 | PKCS#12 | `write_pkcs12` | Generate PFX from keys and certificates | No |
+| ASN.1 editing | `edit_asn1` | Edit identifiers, values or children and re-encode the resulting tree | No |
+| OID | `list_oid_names` | List the active dictionary with optional overrides and prefix | No |
+| X.509 | `parse_x509_object` | Identify a certificate or CRL and return semantic fields, DER, PEM or comparison text | No |
+| X.509 | `find_certificate_revocation` | Look up a serial and check issuer correspondence | No |
+| X.509 | `verify_x509_signature` | Check a certificate or CRL signature with the supplied issuer | No |
+| X.509 | `validate_x509_documents` | Compare supplied certificates and CRLs at a selected time | No |
+| Keys | `encode_subject_dn` | Build an RDNSequence from DN text | No |
+| Keys | `decode_subject_dn` | Validate and describe a complete RDNSequence | No |
+| Keys | `compare_public_keys` | Compare SPKI encodings | No |
+| Keys | `identify_key_material` | Identify keys, certificates and PFX without returning private bytes | No |
+| Keys | `convert_pem` | Wrap in PEM or concatenate selected PEM blocks | No |
+| DER Builder | `get_asn1_builder_catalog` | List templates, examples, component definitions and OID aliases | No |
+| DER Builder | `inspect_asn1_bundle` | Validate a Definition Bundle and select an entry | No |
+| DER Builder | `build_asn1_bundle` | Generate DER and export updated bundle JSON | No |
+| DER Builder | `encode_asn1_value` | Resolve a declared type or encode a standalone type | No |
+| Resolver | `inspect_asn1_definitions` | List parsed modules and targets and exchange version 1 corpora | No |
+| Resolver | `match_asn1_type` | Return a single match with evidence including zero scores | No |
+| Resolver | `inspect_asn1_node` | Extract features or annotate a TLV with an existing candidate | No |
+| Radar | `list_asn1_radar_features` | List limits and versioned OID rules | No |
+| Radar | `scan_asn1` | Discover raw and text-encoded structures and report events and coverage | No |
+| Radar | `extract_asn1_finding` | Recover original bytes from the source and a complete finding | No |
+| Radar | `inspect_asn1_encoding` | Compare DER/BER checks, extract logical values and assess PKI structure | No |
+| Radar | `compile_asn1_schema` | Compile, query and match local schema modules | No |
+| Radar | `infer_asn1_definition` | Propose definitions from distinct samples and report retesting | No |
+| Radar | `compare_asn1_resolver` | Compare independent Radar and Resolver rankings | No |
 
 ## 4. Design by Tool Category
 
@@ -104,7 +129,7 @@ Candidate identification is a ranking with scores, evidence, diagnostics, and am
 - Available key-generation algorithms depend on the runtime WebCrypto implementation and can be checked with `list_supported_key_algorithms` before generation.
 - `certificate_matches_key` requires at least one private or public key. If both are provided, the SPKI comparison using the public key takes precedence.
 - The default hash for CSR and self-signed certificate generation is `SHA-256`.
-- A self-signed certificate defaults to a 365-day validity period and the Key Usages `digitalSignature`, `keyCertSign`, and `cRLSign`.
+- A self-signed certificate defaults to a 365-day validity period and the Key Usages `keyCertSign` and `cRLSign`. Supply `digitalSignature` explicitly when required.
 - `read_pkcs12` includes private key bytes in its result, so callers must handle the output as sensitive data.
 
 ### 4.5 Certificate Network Resources
@@ -115,6 +140,12 @@ Parsing and network access are intentionally separate. The MCP adapter preserves
 - `fetch_certificate_network_resources`: selects plans with `resourceKinds`, `urls`, and `maxResources`, then performs retrieval.
 
 Retrieval defaults are 10 seconds, 1 MiB per resource, and at most ten resources. MCP schema maxima are 60 seconds, 10 MiB, and 50 resources. An OCSP plan without request bytes is returned as a skipped result.
+
+### 4.6 Radar and local validation
+
+Radar accepts an encoded source or independent byte chunks and gap records. Offsets and counters with bigint precision use decimal strings. The scanner returns metadata events and a whole-input summary. Requested payloads live in separate file and fragment arrays. Only the standalone `pkistudiomcp-radar` CLI accepts file paths. See [the guide](family-tools.md) for partial results, paging, progress notifications, limits and explicit schema adoption.
+
+`inspect_asn1_encoding` checks structure and encoding. `verify_x509_signature` verifies signatures with a supplied issuer. `validate_x509_documents` checks the local set of documents, with no trust store, network discovery or full certification path validation.
 
 ## 5. Workflow Prompts
 

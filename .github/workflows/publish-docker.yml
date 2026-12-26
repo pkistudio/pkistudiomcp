@@ -26,19 +26,20 @@ jobs:
 
       - name: Compute version
         id: version
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
-          release_tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          version="${release_tag#v}"
-          if [[ -z "$version" || "$version" == "$release_tag" ]]; then
-            echo "Could not determine package version from release tag $release_tag."
+          version="$(node -p "require('./package.json').version")"
+          if [[ "$RELEASE_TAG" != "v$version" ]]; then
+            echo "package.json version $version does not match tag $RELEASE_TAG"
             exit 1
           fi
-          actual_version="$(node -p "require('./package.json').version")"
-          if [[ "$actual_version" != "$version" ]]; then
-            echo "package.json version $actual_version does not match expected version $version"
-            exit 1
+          tags="pkistudio/pkistudiomcp:$version"
+          if [[ "$version" != *-* ]]; then
+            tags+=",pkistudio/pkistudiomcp:latest"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -55,9 +56,7 @@ jobs:
           context: .
           push: true
           platforms: linux/amd64,linux/arm64
-          tags: |
-            pkistudio/pkistudiomcp:${{ steps.version.outputs.version }}
-            pkistudio/pkistudiomcp:latest
+          tags: ${{ steps.version.outputs.tags }}
           labels: |
             org.opencontainers.image.title=pkistudiomcp
             org.opencontainers.image.description=PKI Studio MCP server

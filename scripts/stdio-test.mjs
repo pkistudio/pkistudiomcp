@@ -13,8 +13,8 @@ const client = new Client({ name: "pkistudiomcp-smoke", version: "1.0.0" });
 try {
   if (temp) await symlink(script, entry);
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry] }));
-  const { tools, prompts } = await checkClient(client);
-  console.log(`stdio: ${tools} tools, ${prompts} prompts OK`);
+  const { tools, prompts, coverage } = await checkClient(client);
+  console.log(`stdio: ${tools} tools, ${prompts} prompts, ${coverage} Family cases OK`);
 } finally {
   await client.close();
   if (temp) {

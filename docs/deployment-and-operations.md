@@ -2,25 +2,26 @@
 
 ## 1. Runtime Requirements
 
-- Node.js 20 or later
+- Node.js 24 or later
 - npm package: `@pkistudio/pkistudiomcp`
 - Node.js runs the emitted ES modules. TypeScript uses bundler resolution for dependency declarations.
 - TypeScript output target: ES2022
 - No persistent volume, database, or external cache required
 
-The package exposes two CLIs.
+The package exposes three CLIs.
 
 | CLI | Entry point | Transport |
 | --- | --- | --- |
 | `pkistudiomcp` | `dist/index.js` | stdio |
 | `pkistudiomcp-http` | `dist/http.js` | Streamable HTTP |
+| `pkistudiomcp-radar` | `dist/radar-cli.js` | Local files or stdin, independent of MCP |
 
 ## 2. stdio Deployment
 
 This is the recommended local execution mode.
 
 ```sh
-npx -y @pkistudio/pkistudiomcp
+npx -y @pkistudio/pkistudiomcp@0.8.0
 ```
 
 For a local checkout, build first and configure the MCP client with an absolute path.
@@ -36,7 +37,7 @@ Because stdio uses standard input/output for the MCP protocol, ordinary logs go 
 ## 3. HTTP Deployment
 
 ```sh
-npx -y --package @pkistudio/pkistudiomcp pkistudiomcp-http
+npx -y --package @pkistudio/pkistudiomcp@0.8.0 pkistudiomcp-http
 ```
 
 The default URLs are:
@@ -53,6 +54,7 @@ On `SIGINT` or `SIGTERM`, the process stops accepting new connections, closes th
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `PKISTUDIOMCP_OID_NAMES_PATH` | Unset | Optional operator-managed JSON dictionary loaded on both MCP transports at startup |
 | `PKISTUDIOMCP_HTTP_HOST` | `127.0.0.1` | Bind address |
 | `PKISTUDIOMCP_HTTP_PORT` | `3000` | Port from 1 through 65535 |
 | `PKISTUDIOMCP_HTTP_PATH` | `/mcp` | MCP endpoint; leading and trailing slashes are normalized |
@@ -70,7 +72,8 @@ When exposing HTTP beyond localhost, configure Bearer authentication, restrictiv
 ## 4. Docker Deployment
 
 ```sh
-docker run --rm -p 3000:3000 pkistudio/pkistudiomcp:0.7.2
+docker build -t pkistudiomcp:local .
+docker run --rm -p 127.0.0.1:3000:3000 pkistudiomcp:local
 ```
 
 The Docker image uses a multi-stage build.
@@ -84,7 +87,7 @@ The Docker image uses a multi-stage build.
 The default Docker command starts the HTTP server. Override it to use stdio:
 
 ```sh
-docker run --rm -i pkistudio/pkistudiomcp:0.7.2 node dist/index.js
+docker run --rm -i pkistudiomcp:local node dist/index.js
 ```
 
 Pin a version tag instead of `latest` when reproducibility matters.
@@ -108,13 +111,13 @@ Do not send private keys, production or internal certificates, sensitive PFX fil
 
 ```mermaid
 flowchart LR
-    Change["PR / main push"] --> Matrix["Node.js 20 / 22 / 24"]
+    Change["PR / main push"] --> Matrix["Node.js 24 / 26"]
     Matrix --> Install["npm ci"]
     Install --> Test["npm run test"]
     Test --> Pack["npm pack --dry-run"]
 ```
 
-`npm run test` compiles TypeScript, checks the generated stdio entry point syntax, and runs smoke tests.
+`npm run test` compiles TypeScript, checks the generated stdio entry point syntax, and runs adapter, stdio, HTTP and Radar CLI tests.
 
 ## 7. Release and Distribution
 
@@ -122,14 +125,14 @@ flowchart LR
 
 - A pushed `vX.Y.Z` tag starts `publish-npm.yml`.
 - The workflow verifies that the tag matches the version in `package.json`.
-- It runs check, smoke, and package preview on Node.js 24.
-- It publishes with `npm publish --provenance --access public`.
+- It runs `npm test` and `npm pack --dry-run` on Node.js 24.
+- It publishes with `npm publish --provenance --access public` and selects `--tag next` for prereleases or `--tag latest` for stable versions.
 
 ### 7.2 Docker Hub
 
 - The same `vX.Y.Z` tag starts `publish-docker.yml`.
 - The workflow builds `linux/amd64` and `linux/arm64` images.
-- It publishes `pkistudio/pkistudiomcp:X.Y.Z` and `pkistudio/pkistudiomcp:latest`.
+- It publishes the exact version tag, for example `pkistudio/pkistudiomcp:0.8.0`. Only stable versions update `pkistudio/pkistudiomcp:latest`.
 
 ### 7.3 Azure Container Apps
 
@@ -155,7 +158,7 @@ At release time, keep at least the following values aligned to the same `X.Y.Z` 
 - Current-version examples in README, Wiki, and these design documents
 - Docker examples that use a fixed version
 
-Tags use the `vX.Y.Z` format. Keep the package and CLI names as `@pkistudio/pkistudiomcp` and `pkistudiomcp`, respectively.
+Stable release tags use the `vX.Y.Z` format (for example `v0.8.0`). For prereleases, append the full prerelease suffix from `package.json`. Keep the package and CLI names as `@pkistudio/pkistudiomcp` and `pkistudiomcp`, respectively.
 
 ## 9. Observability and Incident Response
 

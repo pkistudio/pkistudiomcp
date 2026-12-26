@@ -43,7 +43,9 @@ type CreateCsrInput = {
   privateKeyFormat?: InputFormat;
   publicKey: string;
   publicKeyFormat?: InputFormat;
-  subjectDn: string;
+  subjectDn?: string;
+  subjectBytes?: string;
+  subjectFormat?: InputFormat;
   hashAlgorithm?: "SHA-256" | "SHA-384" | "SHA-512";
   encoding?: OutputEncoding;
 };
@@ -73,9 +75,26 @@ type WritePkcs12Input = {
   encoding?: OutputEncoding;
 };
 
+export const defaultKeyUsages = KeyGadgetsCore.certificateKeyUsages.filter(usage => usage.defaultChecked).map(usage => usage.id);
+
+function signingSubject(input: Pick<CreateCsrInput, "subjectDn" | "subjectBytes" | "subjectFormat">) {
+  if ((input.subjectBytes === undefined) === (input.subjectDn === undefined)) {
+    throw new Error("Provide exactly one of subjectDn and subjectBytes.");
+  }
+  if (input.subjectBytes !== undefined) {
+    const { bytes } = decodeInputBytes(input.subjectBytes, input.subjectFormat);
+    return { subjectDn: KeyGadgetsCore.subjectDnToString(bytes), subjectBytes: bytes };
+  }
+  return { subjectDn: input.subjectDn!, subjectBytes: KeyGadgetsCore.createSubjectDn(input.subjectDn!) };
+}
+
 export async function listSupportedKeyAlgorithms() {
   const algorithms = await KeyGadgetsCore.getSupportedKeyAlgorithms();
-  return { algorithms: algorithms.map(describeKeyAlgorithmCandidate) };
+  return {
+    algorithms: algorithms.map(describeKeyAlgorithmCandidate),
+    candidates: KeyGadgetsCore.keyAlgorithms,
+    keyUsages: KeyGadgetsCore.certificateKeyUsages.map(usage => ({ defaultChecked: false, ...usage })),
+  };
 }
 
 export async function generateKeyPair(input: GenerateKeyPairInput) {
@@ -167,8 +186,7 @@ export async function createCsr(input: CreateCsrInput) {
   const result = await KeyGadgetsCore.createCsr({
     privateKeyDer: privateKey.bytes,
     publicKeyDer: publicKey.bytes,
-    subjectDn: input.subjectDn,
-    subjectBytes: KeyGadgetsCore.createSubjectDn(input.subjectDn),
+    ...signingSubject(input),
     hashAlgorithm,
   });
 
@@ -187,15 +205,14 @@ export async function createSelfSignedCertificate(input: CreateSelfSignedCertifi
   const publicKey = decodeInputBytes(input.publicKey, input.publicKeyFormat);
   const hashAlgorithm = input.hashAlgorithm ?? "SHA-256";
   const validityDays = input.validityDays ?? 365;
-  const keyUsages = input.keyUsages ?? ["digitalSignature", "keyCertSign", "cRLSign"];
+  const keyUsages = input.keyUsages ?? [...defaultKeyUsages];
   const notBefore = new Date();
   const notAfter = new Date(notBefore.getTime() + validityDays * 24 * 60 * 60 * 1000);
   const keyInfo = KeyGadgetsCore.recognizeKeyMaterial({ privateKeyDer: privateKey.bytes, publicKeyDer: publicKey.bytes });
   const result = await KeyGadgetsCore.createSelfSignedCertificate({
     privateKeyDer: privateKey.bytes,
     publicKeyDer: publicKey.bytes,
-    subjectDn: input.subjectDn,
-    subjectBytes: KeyGadgetsCore.createSubjectDn(input.subjectDn),
+    ...signingSubject(input),
     hashAlgorithm,
     validityDays,
     keyUsages,

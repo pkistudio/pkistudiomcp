@@ -13,6 +13,7 @@ declare module "@pkistudio/dereditor/core" {
     includeHexPreview?: boolean;
     hexPreviewLength?: number;
     oidNames?: Record<string, string>;
+    useBuiltInOidNames?: boolean;
     oidResolver?: OidResolver;
   }
 
@@ -66,6 +67,9 @@ declare module "@pkistudio/dereditor/core" {
     decodeOid(bytes: Uint8Array): string;
     describeValue(node: DerEditorParsedNode): string;
     encodeNodes(nodes: DerEditorParsedNode[]): Uint8Array;
+    parseElements(bytes: Uint8Array, offset?: number, end?: number, depth?: number): DerEditorParsedNode[];
+    flattenNodes(nodes: DerEditorParsedNode[]): DerEditorParsedNode[];
+    encodeNode(node: Pick<DerEditorParsedNode, "tagClass" | "tagNumber" | "constructed" | "indefinite" | "encapsulated" | "children" | "valueBytes">): Uint8Array;
     encodeOid(oid: string): Uint8Array;
     parseInput(input: DerEditorInput, options?: ParseOptions): DerEditorParsedDocument;
     parseAsn1(input: DerEditorInput, options?: ParseOptions): { format: string; length: number; nodes: SerializedNode[] };

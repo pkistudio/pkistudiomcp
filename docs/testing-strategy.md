@@ -12,7 +12,7 @@ The current test suite is centered on fast smoke coverage. It verifies that the 
 | `npm run typecheck` | Checks the source and all imported declaration files without writing build output |
 | `npm run check` | Builds and then checks `dist/index.js` syntax with `node --check` |
 | `npm run smoke` | Builds and then runs `scripts/smoke-test.mjs` |
-| `npm run test` | Runs check, adapter smoke tests, and a stdio client test |
+| `npm run test` | Builds and runs adapter, stdio, Streamable HTTP and Radar CLI tests |
 | `npm pack --dry-run` | Previews the npm package contents |
 
 Run the following for normal changes:
@@ -48,13 +48,15 @@ npm pack --dry-run
 
 The suite generates key pairs at runtime. `scripts/fixtures/plan-only.pem` is a synthetic public certificate with test URIs. Its private key is discarded. No network service is required.
 
-`scripts/stdio-test.mjs` launches the compiled server through an npm-style symlink on Unix, invokes all 28 tools, and retrieves all three prompts through `scripts/check-client.mjs`. An optional first argument selects an installed Node.js entry point.
+`scripts/stdio-test.mjs` launches the compiled server through an npm-style symlink on Unix, invokes all 53 tools, and retrieves all three prompts through `scripts/check-client.mjs`. An optional first argument selects an installed Node.js entry point.
+
+The same client assertions run over Streamable HTTP on loopback using an ephemeral bearer token. The HTTP test also checks 401, 404, 413, CORS preflight, health routes and request-local overrides. The CLI suite checks file and stdin scanning, BER extraction, overwrite protection, inference and exit codes. The [coverage table](family-coverage.md) maps all 70 audit IDs to their tool calls.
 
 ## 4. CI Matrix
 
-GitHub Actions CI runs the same `npm run test` and `npm pack --dry-run` commands on Node.js 20, 22, and 24. This validates the minimum version declared in `package.json` and type/WebCrypto compatibility across current runtimes.
+GitHub Actions CI runs the same `npm run test` and `npm pack --dry-run` commands on Node.js 24 and 26. This validates the minimum version declared in `package.json` and type/WebCrypto compatibility across current runtimes.
 
-The npm release workflow repeats check, smoke, and package preview on Node.js 24 before publication.
+The npm release workflow repeats the full test suite and package preview on Node.js 24 before publication.
 
 ## 5. Validation by Change Type
 
@@ -75,14 +77,13 @@ The npm release workflow repeats check, smoke, and package preview on Node.js 24
 
 The current smoke test does not directly cover:
 
-- Streamable HTTP MCP request handling
-- Bearer authentication, CORS, Content-Length checks, request timeout, 404, or health/readiness routes
+- HTTP timeout behavior and streaming body limits
 - Successful external HTTP retrieval, OCSP POST, redirects, oversized responses, or timeouts
 - Each rejected IPv4/IPv6 range or multiple DNS answers
 - Every input format and output encoding
 - Every supported key algorithm and runtime-specific differences
 - Error contracts for malformed certificates, PFX, and ASN.1 data
-- Concurrent HTTP requests, load behavior, or CPU/memory limits
+- Sustained HTTP load or process-wide CPU/memory limits
 - End-to-end Docker image and Azure deployment behavior
 
 When changing the HTTP or security boundary, prioritize adding automated coverage for the affected gaps.
@@ -94,7 +95,7 @@ When changing the HTTP or security boundary, prioritize adding automated coverag
 - If private keys or PFX files are committed as fixtures, mark them clearly as test-only. Prefer runtime generation as the current suite does.
 - Cover input limits, malformed bytes, mismatches, timeouts, and partial failures as well as successful cases.
 - Prefer explicit assertions on compatibility-critical fields and semantics over complete JSON snapshot locking.
-- Keep the Node.js 20, 22, and 24 CI matrix. If the minimum supported version changes, update package metadata and documentation together.
+- Keep the Node.js 24 and 26 CI matrix. If the minimum supported version changes, update package metadata and documentation together.
 
 ## 8. Documentation Validation
 
