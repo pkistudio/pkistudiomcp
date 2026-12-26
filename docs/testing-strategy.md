@@ -56,7 +56,7 @@ The same client assertions run over Streamable HTTP on loopback using an ephemer
 
 GitHub Actions CI runs the same `npm run test` and `npm pack --dry-run` commands on Node.js 24 and 26. This validates the minimum version declared in `package.json` and type/WebCrypto compatibility across current runtimes.
 
-The npm release workflow repeats check, smoke, and package preview on Node.js 24 before publication.
+The npm release workflow repeats the full test suite and package preview on Node.js 24 before publication.
 
 ## 5. Validation by Change Type
 

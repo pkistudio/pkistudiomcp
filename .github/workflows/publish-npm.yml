@@ -36,28 +36,26 @@ jobs:
         run: npm ci
 
       - name: Verify package version
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
-          expected_tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          expected_version="${expected_tag#v}"
-          if [[ -z "$expected_version" ]]; then
-            echo "Could not determine expected package version from tag."
-            exit 1
-          fi
-
           actual_version="$(node -p "require('./package.json').version")"
-          if [[ "$actual_version" != "$expected_version" ]]; then
-            echo "package.json version $actual_version does not match expected version $expected_version"
+          if [[ "$RELEASE_TAG" != "v$actual_version" ]]; then
+            echo "package.json version $actual_version does not match tag $RELEASE_TAG"
             exit 1
           fi
+          if [[ "$actual_version" == *-* ]]; then
+            echo "dist_tag=next" >> "$GITHUB_OUTPUT"
+          else
+            echo "dist_tag=latest" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Run checks
-        run: npm run check
-
-      - name: Run smoke test
-        run: npm run smoke
+      - name: Run tests
+        run: npm test
 
       - name: Preview package contents
         run: npm pack --dry-run
 
       - name: Publish package
-        run: npm publish --provenance --access public
+        run: npm publish --provenance --access public --tag "${{ steps.version.outputs.dist_tag }}"

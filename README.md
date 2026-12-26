@@ -6,7 +6,7 @@ Documentation: https://github.com/pkistudio/pkistudiomcp/wiki
 
 Maintainer-facing design documentation: [docs/README.md](https://github.com/pkistudio/pkistudiomcp/blob/main/docs/README.md)
 
-This checkout is the **0.8.0-family.0** prerelease. It requires Node.js 24 or later for ASN.1 Radar. Use `npm ci` and `npm start` to run this checkout. Registry and Docker Hub examples below refer to published versions.
+The **0.8.0-family.0** prerelease requires Node.js 24 or later for ASN.1 Radar. The examples below pin this version. Use the npm `next` tag to follow prereleases. The npm and Docker `latest` tags track stable releases.
 
 The server exposes 53 tools and three prompts. See [Family examples (日本語)](docs/family-tools.md) and the [70-item coverage table](docs/family-coverage.md).
 
@@ -72,13 +72,19 @@ Use `tools/list` to discover the complete schemas. Radar analyzes structure. Che
 Run the stdio MCP server from npm:
 
 ```sh
-npx -y @pkistudio/pkistudiomcp
+npx -y @pkistudio/pkistudiomcp@0.8.0-family.0
 ```
 
 Run the Streamable HTTP MCP server from npm:
 
 ```sh
-npx -y --package @pkistudio/pkistudiomcp pkistudiomcp-http
+npx -y --package @pkistudio/pkistudiomcp@0.8.0-family.0 pkistudiomcp-http
+```
+
+Show the standalone ASN.1 Radar CLI options:
+
+```sh
+npx -y --package @pkistudio/pkistudiomcp@0.8.0-family.0 pkistudiomcp-radar --help
 ```
 
 Package commands:
@@ -97,7 +103,7 @@ VS Code / GitHub Copilot `.vscode/mcp.json`:
     "pkistudio": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@pkistudio/pkistudiomcp"]
+      "args": ["-y", "@pkistudio/pkistudiomcp@0.8.0-family.0"]
     }
   }
 }
@@ -110,7 +116,7 @@ Claude Desktop configuration:
   "mcpServers": {
     "pkistudio": {
       "command": "npx",
-      "args": ["-y", "@pkistudio/pkistudiomcp"]
+      "args": ["-y", "@pkistudio/pkistudiomcp@0.8.0-family.0"]
     }
   }
 }
@@ -120,19 +126,13 @@ After configuring your client, try one of the prompts in [What Can I Ask?](#what
 
 ## Docker
 
-Run the published Docker image:
+Start the Family prerelease on the loopback interface:
 
 ```sh
-docker run --rm -p 3000:3000 pkistudio/pkistudiomcp:latest
+docker run --rm -p 127.0.0.1:3000:3000 pkistudio/pkistudiomcp:0.8.0-family.0
 ```
 
 The Docker image starts the Streamable HTTP server by default. The MCP endpoint is `http://127.0.0.1:3000/mcp`, and health checks are available at `http://127.0.0.1:3000/healthz` and `http://127.0.0.1:3000/readyz`.
-
-Pin a release version when reproducibility matters:
-
-```sh
-docker run --rm -p 3000:3000 pkistudio/pkistudiomcp:0.7.3
-```
 
 For HTTP deployment controls, see [HTTP Deployment](https://github.com/pkistudio/pkistudiomcp/wiki/HTTP-Deployment) and [Security Notes](https://github.com/pkistudio/pkistudiomcp/wiki/Security-Notes).
 
